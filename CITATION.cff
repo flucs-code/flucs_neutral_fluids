@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+
+title: flucs_neutral_fluids
+type: software
+license: MIT
+
+message: >-
+  If you use any part of the flucs_neutral_fluids codebase in your work,
+  please cite it using the metadata contained in this file.
+
+authors:
+  - given-names: T.
+    family-names: Adkins
+    email: tadkins@ed.ac.uk
