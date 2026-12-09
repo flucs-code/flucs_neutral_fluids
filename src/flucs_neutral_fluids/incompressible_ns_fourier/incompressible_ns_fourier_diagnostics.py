@@ -1,5 +1,3 @@
-"""Scalar invariant budgets and velocity constraints."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
@@ -12,10 +10,12 @@ if TYPE_CHECKING:
     from .incompressible_ns_fourier import IncompressibleNSFourier
 
 
-class ScalarBudgetsDiag(FlucsDiagnostic):
-    """Measure energy, helicity, enstrophy, and their signed budget terms."""
+class InvariantsDiag(FlucsDiagnostic):
+    """
+    Measure energy, helicity, enstrophy, and their budgets.
+    """
 
-    name = "scalar_budgets"
+    name = "invariants"
     system: IncompressibleNSFourier
     invariants: ClassVar[dict[str, str]] = {
         "W": "Energy",
@@ -25,26 +25,25 @@ class ScalarBudgetsDiag(FlucsDiagnostic):
 
     def init_vars(self) -> None:
         reductions = FourierReductions(self.system)
+
+        # Set up arguments for the reduction functors
         fields_arg = "const FLUCS_COMPLEX (*)[HALFSIZE]"
         explicit_args = (
             f"{fields_arg},{fields_arg},FLUCS_FLOAT,double,long long"
         )
         hyper_args = f"{fields_arg},FLUCS_FLOAT,int"
 
-        def scalar_reduction(functor, input_args=fields_arg):
-            return reductions.get_reduction(
-                reduction_output="scalar",
-                functor=functor,
-                input_args=input_args,
-                complex_output=False,
-            )
-
+        # Initialise dictionaries to hold reduction functions for each invariant
         self.get_invariant = {}
         self.get_nonlinear_rate = {}
         self.get_forcing_rate = {}
         self.get_viscous_rate = {}
         self.get_hyperdissipation_rate = {}
+
+        # Iterate over invariants
         for symbol, invariant in self.invariants.items():
+
+            # Define variable names for contributions to the budget
             rate = f"d{symbol}dt"
             names = [
                 symbol,
@@ -58,6 +57,8 @@ class ScalarBudgetsDiag(FlucsDiagnostic):
                 f"{rate}_hyperdissipation_{component}"
                 for component in self.system.hyperdissipation_components
             )
+
+            # Add diagnostic variables for each name
             for name in names:
                 self.add_var(
                     FlucsDiagnosticVariable(
@@ -65,25 +66,39 @@ class ScalarBudgetsDiag(FlucsDiagnostic):
                     )
                 )
 
-            self.get_invariant[symbol] = scalar_reduction(
-                f"Invariant_Functor<{invariant}>"
+            # Add reductions for each invariant
+            self.get_invariant[symbol] = reductions.get_reduction(
+                reduction_output="scalar",
+                functor=f"Invariant_Functor<{invariant}>",
+                input_args=fields_arg,
+                complex_output=False,
             )
-            self.get_viscous_rate[symbol] = scalar_reduction(
-                f"Viscosity_Functor<{invariant}>"
+            self.get_viscous_rate[symbol] = reductions.get_reduction(
+                reduction_output="scalar",
+                functor=f"Viscosity_Functor<{invariant}>",
+                input_args=fields_arg,
+                complex_output=False,
             )
-            if not self.system.input["setup.linear"]:
-                self.get_nonlinear_rate[symbol] = scalar_reduction(
-                    f"ExplicitRate_Functor<{invariant},true>", explicit_args
-                )
-            if self.system.input["forcing.method"]:
-                self.get_forcing_rate[symbol] = scalar_reduction(
-                    f"ExplicitRate_Functor<{invariant},false>", explicit_args
-                )
-            if self.system.hyperdissipation_components:
-                self.get_hyperdissipation_rate[symbol] = scalar_reduction(
-                    f"HyperdissipationRate_Functor<{invariant}>", hyper_args
-                )
+            self.get_nonlinear_rate[symbol] = reductions.get_reduction(
+                reduction_output="scalar",
+                functor=f"ExplicitRate_Functor<{invariant},true>",
+                input_args=explicit_args,
+                complex_output=False,
+            )
+            self.get_forcing_rate[symbol] = reductions.get_reduction(
+                reduction_output="scalar",
+                functor=f"ExplicitRate_Functor<{invariant},false>",
+                input_args=explicit_args,
+                complex_output=False,
+            )
+            self.get_hyperdissipation_rate[symbol] = reductions.get_reduction(
+                reduction_output="scalar",
+                functor=f"HyperdissipationRate_Functor<{invariant}>",
+                input_args=hyper_args,
+                complex_output=False,
+            )
 
+        # Add diagnostics to check that projection is working properly etc.
         for name in (
             "divergence_rms",
             "divergence_normalized",
@@ -96,78 +111,106 @@ class ScalarBudgetsDiag(FlucsDiagnostic):
                     name=name, shape=(), dimensions={}, is_complex=False
                 )
             )
-        self.get_divergence_squared = scalar_reduction(
-            "GradientNorm_Functor<true>"
+
+        # Add reductions
+        self.get_divergence_squared = reductions.get_reduction(
+            reduction_output="scalar",
+            functor="GradientNorm_Functor<true>",
+            input_args=fields_arg,
+            complex_output=False,
         )
-        self.get_gradient_squared = scalar_reduction(
-            "GradientNorm_Functor<false>"
+        self.get_gradient_squared = reductions.get_reduction(
+            reduction_output="scalar",
+            functor="GradientNorm_Functor<false>",
+            input_args=fields_arg,
+            complex_output=False,
         )
 
     def ready(self) -> None:
         pass
 
     def execute(self) -> None:
-        system = self.system
-        fields = system.get_fields()
-        dt = system.float(system.current_dt)
-        time = system.time_float(system.current_time)
-        step = system.int(system.current_step)
-        adaptive_rate = system.float(system.adaptive_rate)
+        # Useful aliases
+        current_dt = self.system.float(self.system.current_dt)
+        current_time = self.system.time_float(self.system.current_time)
+        current_step = self.system.int(self.system.current_step)
+        adaptive_rate = self.system.float(self.system.adaptive_rate)
+
+        fields = self.system.get_fields()
 
         # Recompute on the completed fields and share across budgets.
-        if self.get_nonlinear_rate:
-            system.compute_nonlinear_terms(dt, time, step, fields, False)
-        explicit_args = (fields, system.dft_bits, dt, time, step)
+        if not self.system.input["setup.linear"]:
+            self.system.compute_nonlinear_terms(
+                current_dt, current_time, current_step, fields, False
+            )
+        explicit_args = (
+            fields,
+            self.system.dft_bits,
+            current_dt,
+            current_time,
+            current_step,
+        )
 
+        # Iterate over invariants and compute diagnostics
         for symbol in self.invariants:
+
+            # Invariant
+            invariant = self.get_invariant[symbol](fields).get().item()
+            self.save_data(symbol, invariant)
+
+            # Time derivative
             rate = f"d{symbol}dt"
-            get_value = self.get_invariant[symbol]
-            value = get_value(fields).get().item()
-            derivative = np.nan
-            if step > 0 and dt > 0:
-                previous = get_value(system.get_fields(1)).get().item()
-                derivative = (value - previous) / dt
+            time_derivative = np.nan
 
-            nonlinear = forcing = 0.0
-            if symbol in self.get_nonlinear_rate:
-                nonlinear = (
-                    self.get_nonlinear_rate[symbol](*explicit_args).get().item()
-                )
-            if symbol in self.get_forcing_rate:
-                forcing = (
-                    self.get_forcing_rate[symbol](*explicit_args).get().item()
-                )
-            viscous = self.get_viscous_rate[symbol](fields).get().item()
+            if current_step > 0 and current_dt > 0:
+                previous = self.get_invariant[symbol](self.system.get_fields(1)).get().item()
+                time_derivative = (invariant - previous) / current_dt
 
-            self.save_data(symbol, value)
-            self.save_data(rate, derivative)
+            self.save_data(rate, time_derivative)
+
+            # Nonlinear terms
+            nonlinear = (
+                self.get_nonlinear_rate[symbol](*explicit_args).get().item()
+            )
             self.save_data(f"{rate}_nonlinear", nonlinear)
+
+            # Forcing terms
+            forcing = (
+                self.get_forcing_rate[symbol](*explicit_args).get().item()
+            )
             self.save_data(f"{rate}_forcing", forcing)
+
+            # Viscous terms
+            viscous = self.get_viscous_rate[symbol](fields).get().item()
             self.save_data(f"{rate}_viscosity", viscous)
 
+            # Hyperdissipation terms
             hyperdissipation = 0.0
             for index, component in enumerate(
-                system.hyperdissipation_components
+                self.system.hyperdissipation_components
             ):
-                signed_rate = (
+                hyper_rate = (
                     self.get_hyperdissipation_rate[symbol](
-                        fields, adaptive_rate, system.int(index)
+                        fields, adaptive_rate, self.system.int(index)
                     )
                     .get()
                     .item()
                 )
                 self.save_data(
-                    f"{rate}_hyperdissipation_{component}", signed_rate
+                    f"{rate}_hyperdissipation_{component}", hyper_rate
                 )
-                hyperdissipation += signed_rate
+                hyperdissipation += hyper_rate
 
+            # Instantaneous budget error
             self.save_data(
                 f"{rate}_error",
-                derivative - nonlinear - forcing - viscous - hyperdissipation,
+                time_derivative - nonlinear - forcing - viscous - hyperdissipation,
             )
 
+        # Projection diagnostics
         divergence = np.sqrt(self.get_divergence_squared(fields).get().item())
         gradient = np.sqrt(self.get_gradient_squared(fields).get().item())
+        
         self.save_data("divergence_rms", divergence)
         self.save_data(
             "divergence_normalized", divergence / gradient if gradient else 0.0

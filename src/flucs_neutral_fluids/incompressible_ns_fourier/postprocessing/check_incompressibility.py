@@ -1,7 +1,5 @@
-"""Plot the divergence and mean velocity of an incompressible flow."""
-
 import argparse
-from pathlib import Path
+import pathlib as pl
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -9,63 +7,135 @@ from flucs.postprocessing import FlucsPostProcessing
 
 
 def check_incompressibility(post, args):
-    # Find runs with the incompressibility diagnostic.
-    for path in post.get_valid_netcdf_paths("scalar_budgets/divergence_rms"):
-        time, boundaries, _ = post.load_netcdf_variable(
-            path, "time", groups=args.groups
+
+    # Get valid files for the specified variable
+    nc_paths = post.get_valid_netcdf_paths("invariants/divergence_rms")
+
+    # Iterate over output files
+    for nc_path in nc_paths:
+        # Separate figure for each output
+        fig, axs = plt.subplots(2, 1, layout="constrained", sharex=True)
+        ax_divergence, ax_mean = axs
+
+        # Set figure title
+        figure_name = (
+            f"check_incompressibility_{pl.Path(nc_path).parent.name}"
         )
-        if not time.size:
-            continue
-        restarts = sorted(
+        fig.canvas.manager.set_window_title(figure_name)
+
+        # Read data from NetCDF file
+        time, boundaries, _ = post.load_netcdf_variable(
+            nc_path, "time", groups=args.groups
+        )
+        boundaries = sorted(
             {index for index in boundaries if 0 < index < len(time)}
         )
-        plot_time = np.insert(time, restarts, np.nan)
 
-        # Load the scalar histories and break the lines at restarts.
-        def load(name):
-            values = post.load_netcdf_variable(
-                path, f"scalar_budgets/{name}", groups=args.groups
-            )[0]
-            return np.insert(values, restarts, np.nan)
+        # Load data
+        divergence_rms = post.load_netcdf_variable(
+            nc_path, "invariants/divergence_rms", groups=args.groups
+        )[0]
+        divergence_normalized = post.load_netcdf_variable(
+            nc_path, "invariants/divergence_normalized", groups=args.groups
+        )[0]
+        mean_uz = post.load_netcdf_variable(
+            nc_path, "invariants/mean_uz", groups=args.groups
+        )[0]
+        mean_ux = post.load_netcdf_variable(
+            nc_path, "invariants/mean_ux", groups=args.groups
+        )[0]
+        mean_uy = post.load_netcdf_variable(
+            nc_path, "invariants/mean_uy", groups=args.groups
+        )[0]
 
-        # Plot divergence and the three components of the mean velocity.
-        fig, (ax_divergence, ax_mean) = plt.subplots(
-            2, 1, layout="constrained", sharex=True
-        )
-        ax_divergence.plot(plot_time, load("divergence_rms"), label="RMS")
+        # Add vertical lines to mark restart boundaries
+        for ax in axs:
+            for index in boundaries:
+                ax.axvline(time[index], color="black", linestyle="dotted")
+
+        # Break the plotted lines at restarts
+        plot_time = time.copy()
+        plot_time[boundaries] = np.nan
+
+        # Plot divergence
         ax_divergence.plot(
-            plot_time, load("divergence_normalized"), label="Normalized"
+            plot_time,
+            divergence_rms,
+            label="RMS",
+            linewidth=1.5,
+            color="black",
+            linestyle="solid",
         )
-        ax_mean.plot(plot_time, load("mean_uz"), label=r"$u_z$")
-        ax_mean.plot(plot_time, load("mean_ux"), label=r"$u_x$")
-        ax_mean.plot(plot_time, load("mean_uy"), label=r"$u_y$")
+        ax_divergence.plot(
+            plot_time,
+            divergence_normalized,
+            label="Normalized",
+            linewidth=1.5,
+            color="blue",
+            linestyle="solid",
+        )
 
-        # Mark restarts and set the axes.
-        for axis in (ax_divergence, ax_mean):
-            for index in restarts:
-                axis.axvline(time[index], color="0.5", linestyle=":")
-            axis.legend()
+        # Plot the mean velocity
+        ax_mean.plot(
+            plot_time,
+            mean_uz,
+            label=r"$u_z$",
+            linewidth=1.5,
+            color="black",
+            linestyle="solid",
+        )
+        ax_mean.plot(
+            plot_time,
+            mean_ux,
+            label=r"$u_x$",
+            linewidth=1.5,
+            color="red",
+            linestyle="solid",
+        )
+        ax_mean.plot(
+            plot_time,
+            mean_uy,
+            label=r"$u_y$",
+            linewidth=1.5,
+            color="blue",
+            linestyle="solid",
+        )
+
+        # Setting plot options
+        budget_time = plot_time[1:]
+        if not np.any(np.isfinite(budget_time)):
+            budget_time = time
+        ax_mean.set_xlim(np.nanmin(budget_time), np.nanmax(budget_time))
+
         ax_divergence.set_ylabel("Divergence")
-        ax_divergence.set_yscale("symlog", linthresh=1e-15)
         ax_mean.set_ylabel("Mean velocity")
-        ax_mean.set_xlabel(r"$t u_{\mathrm{ref}}/L_{\mathrm{ref}}$")
+        ax_mean.set_xlabel(r"$(u_{\mathrm{ref}}/L_{\mathrm{ref}})t$")
 
-        figure_name = f"check_incompressibility_{Path(path).parent.name}"
-        fig.canvas.manager.set_window_title(figure_name)
-        post.save(fig, name=figure_name, suffix="png", save_kwargs={"dpi": 300})
+        ax_divergence.legend()
+        ax_mean.legend()
+
+        # Save figures if required
+        post.save(
+            fig,
+            name=figure_name,
+            suffix="png",
+            save_kwargs={"dpi": 300},
+        )
 
     plt.show()
 
+    return
+
 
 if __name__ == "__main__":
-    # Set up the parser.
+    # Setup parser
     parser = argparse.ArgumentParser(
         parents=[FlucsPostProcessing.parser()],
         description="Plot divergence and mean velocity against time.",
     )
     args = parser.parse_args()
 
-    # Initialize post-processing for the scalar output.
+    # Initialise post-processing object
     post = FlucsPostProcessing(
         io_paths=args.io_path,
         save_directory=args.save_directory,
@@ -73,4 +143,5 @@ if __name__ == "__main__":
         constraint="both",
     )
 
+    # Call function
     check_incompressibility(post, args)

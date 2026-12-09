@@ -23,6 +23,3 @@ fallback_version = "0.0"
 
 [project.entry-points."flucs.systems"]
 IncompressibleNSFourier = "flucs_neutral_fluids.incompressible_ns_fourier.incompressible_ns_fourier:IncompressibleNSFourier"
-
-[tool.setuptools.package-data]
-"flucs_neutral_fluids.incompressible_ns_fourier" = ["*.cu", "*.toml"]
