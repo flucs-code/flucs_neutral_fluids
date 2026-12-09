@@ -12,19 +12,34 @@ if TYPE_CHECKING:
 
 class InvariantsDiag(FlucsDiagnostic):
     """
-    Measure energy, helicity, enstrophy, and their budgets.
+    Measure selected invariants and their budgets, and check incompressibility.
+
+    Set the invariants option to a list of energy, helicity, and enstrophy.
+    An empty list saves only the projection diagnostics.
     """
 
     name = "invariants"
     system: IncompressibleNSFourier
-    invariants: ClassVar[dict[str, str]] = {
-        "W": "Energy",
-        "H": "Helicity",
-        "Z": "Enstrophy",
+    available_invariants: ClassVar[dict[str, tuple[str, str]]] = {
+        "energy": ("W", "Energy"),
+        "helicity": ("H", "Helicity"),
+        "enstrophy": ("Z", "Enstrophy"),
+    }
+    option_defaults: ClassVar[dict[str, object]] = {
+        "invariants": "energy",
     }
 
     def init_vars(self) -> None:
         reductions = FourierReductions(self.system)
+
+        # Parse the requested invariants
+        invariants = tuple(dict.fromkeys(self.invariants))
+        invalid_invariants = set(invariants) - self.available_invariants.keys()
+        if invalid_invariants:
+            raise ValueError(
+                f"{self.name} only supports invariants "
+                f"{tuple(self.available_invariants)}."
+            )
 
         # Set up arguments for the reduction functors
         fields_arg = "const FLUCS_COMPLEX (*)[HALFSIZE]"
@@ -40,8 +55,9 @@ class InvariantsDiag(FlucsDiagnostic):
         self.get_viscous_rate = {}
         self.get_hyperdissipation_rate = {}
 
-        # Iterate over invariants
-        for symbol, invariant in self.invariants.items():
+        # Iterate over the selected invariants
+        for invariant_name in invariants:
+            symbol, invariant = self.available_invariants[invariant_name]
 
             # Define variable names for contributions to the budget
             rate = f"d{symbol}dt"
@@ -139,7 +155,7 @@ class InvariantsDiag(FlucsDiagnostic):
         fields = self.system.get_fields()
 
         # Recompute on the completed fields and share across budgets.
-        if not self.system.input["setup.linear"]:
+        if self.get_invariant and not self.system.input["setup.linear"]:
             self.system.compute_nonlinear_terms(
                 current_dt, current_time, current_step, fields, False
             )
@@ -152,7 +168,7 @@ class InvariantsDiag(FlucsDiagnostic):
         )
 
         # Iterate over invariants and compute diagnostics
-        for symbol in self.invariants:
+        for symbol in self.get_invariant:
 
             # Invariant
             invariant = self.get_invariant[symbol](fields).get().item()
