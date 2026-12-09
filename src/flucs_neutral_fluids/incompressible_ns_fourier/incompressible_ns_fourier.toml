@@ -16,3 +16,8 @@ components = ["kz", "kx", "ky"]
 
 [forcing]
 method = ""
+
+[output.fluxes]
+save_steps = -1
+diags = []
+type = "netcdf4"

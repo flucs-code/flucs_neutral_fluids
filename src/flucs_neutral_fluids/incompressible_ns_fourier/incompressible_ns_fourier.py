@@ -14,7 +14,11 @@ from flucs.input import InvalidFlucsInputFileError
 from flucs.solvers.fourier.fourier_system import FourierSystem
 from flucs.utilities.cupy import KernelWrapper
 
-from .incompressible_ns_fourier_diagnostics import InvariantsDiag
+from .incompressible_ns_fourier_diagnostics import (
+    InvariantsDiag,
+    InvariantsDiag1D,
+    InvariantsFluxesDiag,
+)
 
 
 class IncompressibleNSFourier(FourierSystem):
@@ -33,7 +37,11 @@ class IncompressibleNSFourier(FourierSystem):
     find_nonlinear_bits_kernel: KernelWrapper
 
     # Diagnostics
-    diags: ClassVar[set[type[FlucsDiagnostic]]] = {InvariantsDiag}
+    diags: ClassVar[set[type[FlucsDiagnostic]]] = {
+        InvariantsDiag,
+        InvariantsDiag1D,
+        InvariantsFluxesDiag,
+    }
 
     def register_kernels(self) -> None:
         # Velocity and vorticity are transformed to real space together.
