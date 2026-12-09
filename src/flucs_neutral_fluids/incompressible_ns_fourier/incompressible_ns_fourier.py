@@ -153,6 +153,142 @@ class IncompressibleNSFourier(FourierSystem):
         self.inverse_reynolds = 1.0 / self.input["parameters.reynolds_number"]
         self.inverse_rossby = 1.0 / self.input["parameters.rossby_number"]
 
+    def _set_initial_conditions(self) -> None:
+        """
+        Set the initial velocity for the analytic benchmark flows.
+        """
+
+        # Use restart data when provided
+        if self.restart_manager.data is not None:
+            super()._set_initial_conditions()
+            return
+
+        # Handle known initialisation methods
+        method = self.input["init.method"]
+        match method:
+            case "inertial_wave":
+                self._set_inertial_wave()
+            case "taylor_green_2d" | "taylor_green_3d" | "abc":
+                self._set_analytic_solutions(method)
+            case _:
+                super()._set_initial_conditions()
+
+    def _set_analytic_solutions(self, method: str) -> None:
+        """
+        Set the initial velocity for the Taylor–Green vortices and ABC flow.
+        """
+
+        # Check the box used by the analytic solution is compatible with input
+        Lz = self.input["dimensions.Lz"]
+        Lx = self.input["dimensions.Lx"]
+        Ly = self.input["dimensions.Ly"]
+
+        lengths = (Lx, Ly) if method == "taylor_green_2d" else (Lz, Lx, Ly)
+        if any(length != Lx for length in lengths):
+            raise InvalidFlucsInputFileError(
+                f"{method} requires equal box lengths along its active axes."
+            )
+
+        # Get the modes needed for the analytic solution and validate
+        match method:
+            case "taylor_green_2d":
+                modes = ((0, 1, 1),)
+            case "taylor_green_3d":
+                modes = ((1, 1, 1),)
+            case "abc":
+                modes = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
+
+        solved = self.get_solved_grid_mask()
+        for mode in modes:
+            if any(index >= size for index, size in zip(mode, self.half_tuple)):
+                raise InvalidFlucsInputFileError(
+                    f"The grid is too small to initialise {method}."
+                )
+            if not solved[mode]:
+                raise InvalidFlucsInputFileError(
+                    f"The grid does not retain the modes needed for {method}."
+                )
+
+        # Grid phases, in [z, x, y] order
+        z = (2 * np.pi / self.nz) * np.arange(self.nz)[:, None, None]
+        x = (2 * np.pi / self.nx) * np.arange(self.nx)[None, :, None]
+        y = (2 * np.pi / self.ny) * np.arange(self.ny)[None, None, :]
+
+        # Construct the velocity components on the real-space grid
+        match method:
+            case "taylor_green_2d":
+                u_z = 0.0
+                u_x = np.sin(x) * np.cos(y)
+                u_y = -np.cos(x) * np.sin(y)
+
+            case "taylor_green_3d":
+                u_z = 0.0
+                u_x = np.sin(x) * np.cos(y) * np.cos(z)
+                u_y = -np.cos(x) * np.sin(y) * np.cos(z)
+
+            case "abc":
+                # Equal ABC coefficients give curl(u) = (2 pi / Lx) u
+                u_z = np.sin(y) + np.cos(x)
+                u_x = np.sin(z) + np.cos(y)
+                u_y = np.sin(x) + np.cos(z)
+
+        # Transform each component using the solver's Fourier normalisation
+        amplitude = self.input["init.amplitude"]
+        self.fields_initial = np.empty(
+            (self.number_of_fields, *self.half_tuple), dtype=self.complex
+        )
+        for index, component in enumerate((u_z, u_x, u_y)):
+            self.fields_initial[index] = amplitude * np.fft.rfftn(
+                np.broadcast_to(component, self.full_tuple), norm="forward"
+            )
+
+    def _set_inertial_wave(self) -> None:
+        """
+        Set a positive-helicity wave from a Fourier mode in [z, x, y] order.
+        """
+
+        mode = tuple(self.input["init.wavevector"])
+        if len(mode) != 3 or not any(mode) or any(type(n) is not int for n in mode):
+            raise InvalidFlucsInputFileError(
+                "init.wavevector must contain three integer mode numbers "
+                "and be nonzero."
+            )
+
+        # Store the conjugate partner if the requested mode has negative ky
+        conjugate = mode[2] < 0
+        ikz, ikx, iky = (-n for n in mode) if conjugate else mode
+        if any(
+            abs(n) > (size - 1) // 2 for n, size in zip(mode, self.full_tuple)
+        ) or not self.get_solved_grid_mask()[ikz, ikx, iky]:
+            raise InvalidFlucsInputFileError(
+                "init.wavevector is outside the solved Fourier grid."
+            )
+
+        # Construct orthogonal polarisations for the requested wavevector
+        wavevector = np.array([self.kz[ikz], self.kx[ikx], self.ky[iky]])
+        if conjugate:
+            wavevector = -wavevector
+
+        k_unit_vector = wavevector / np.linalg.norm(wavevector)
+        reference = np.eye(3)[np.argmin(np.abs(k_unit_vector))]
+        
+        first = np.cross(reference, k_unit_vector)
+        first /= np.linalg.norm(first)
+        second = np.cross(k_unit_vector, first)
+
+        # The real wave has peak speed init.amplitude
+        coefficient = 0.5 * self.input["init.amplitude"] * (first + 1j * second)
+        if conjugate:
+            coefficient = coefficient.conj()
+
+        # On ky = 0, both members of the conjugate pair are stored
+        self.fields_initial = np.zeros(
+            (self.number_of_fields, *self.half_tuple), dtype=self.complex
+        )
+        self.fields_initial[:, ikz, ikx, iky] = coefficient
+        if iky == 0:
+            self.fields_initial[:, -ikz, -ikx, 0] = coefficient.conj()
+
     def setup_initial_conditions(self) -> None:
         # Call to the solvers usual initial condition setup
         super().setup_initial_conditions()

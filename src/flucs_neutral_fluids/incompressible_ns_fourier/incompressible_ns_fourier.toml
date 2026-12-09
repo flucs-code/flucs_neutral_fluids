@@ -14,6 +14,11 @@ rotation_axis = [1.0, 0.0, 0.0]  # Will be normalised as a unit vector if not al
 method = "gaussian"
 components = ["kz", "kx", "ky"]
 
+# Analytic methods: inertial_wave, taylor_green_2d, taylor_green_3d, abc. Can be scaled with amplitude.
+
+# Fourier mode numbers in [z, x, y] order for inertial_wave initial condition
+wavevector = [1, 1, 1]
+
 [forcing]
 method = ""
 
