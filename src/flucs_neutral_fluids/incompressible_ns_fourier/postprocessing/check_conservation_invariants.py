@@ -37,14 +37,12 @@ def check_conservation_energy(post, args):
         # Read data from netCDF file
         variables = post.get_netcdf_variables(nc_path)
 
-        # Mask out initial data at restart boundaries given the calculation
-        # of the time derivative is not valid at the first time step for a given run
         time, boundaries, _ = post.load_netcdf_variable(
             nc_path, "time", groups=args.groups
         )
-        time[0] = np.nan
-        for boundary in boundaries:
-            time[boundary] = np.nan
+        boundaries = sorted(
+            {index for index in boundaries if 0 < index < len(time)}
+        )
 
         # Load data
         dt = post.load_netcdf_variable(nc_path, "dt", groups=args.groups)[0]
@@ -82,9 +80,14 @@ def check_conservation_energy(post, args):
             for index in boundaries:
                 ax.axvline(time[index], color="black", linestyle="dotted")
 
+        # Break plotted lines and the error integral at restart boundaries.
+        plot_time = time.copy()
+        plot_time[0] = np.nan
+        plot_time[boundaries] = np.nan
+
         # Plot the invariant
         ax_invariant.plot(
-            time,
+            plot_time,
             invariant,
             label=f"{key} ({label})",
             linewidth=1.5,
@@ -93,7 +96,7 @@ def check_conservation_energy(post, args):
 
         # Plot the invariant balance
         ax_balance.plot(
-            time,
+            plot_time,
             invariant_rate,
             label=f"d{key}/dt",
             linewidth=1.5,
@@ -101,7 +104,7 @@ def check_conservation_energy(post, args):
             linestyle="solid",
         )
         ax_balance.plot(
-            time,
+            plot_time,
             injection,
             label="Injection",
             linewidth=1.5,
@@ -109,7 +112,7 @@ def check_conservation_energy(post, args):
             linestyle="solid",
         )
         ax_balance.plot(
-            time,
+            plot_time,
             dissipation,
             label="Dissipation",
             linewidth=1.5,
@@ -117,7 +120,7 @@ def check_conservation_energy(post, args):
             linestyle="solid",
         )
         ax_balance.plot(
-            time,
+            plot_time,
             nonlinear_rate,
             label="Nonlinear",
             linewidth=1.5,
@@ -125,7 +128,7 @@ def check_conservation_energy(post, args):
             linestyle="solid",
         )
         ax_balance.plot(
-            time,
+            plot_time,
             injection + dissipation + nonlinear_rate,
             label="Injection + dissipation + nonlinear",
             linewidth=1.5,
@@ -135,7 +138,7 @@ def check_conservation_energy(post, args):
 
         # Compute and plot measures of the error in the invariant balance
         integrand = (
-            0.5 * (rate_error[1:] + rate_error[:-1]) * np.diff(time)
+            0.5 * (rate_error[1:] + rate_error[:-1]) * np.diff(plot_time)
         )  # Manual trapezoidal rule
         normalisation = np.abs(
             np.maximum(invariant[0], np.average(invariant[1:]))
@@ -153,7 +156,7 @@ def check_conservation_energy(post, args):
         )
 
         ax_error.plot(
-            time,
+            plot_time,
             np.abs(accumulated_error),
             label="Accumulated",
             linewidth=1.5,
@@ -161,7 +164,7 @@ def check_conservation_energy(post, args):
             linestyle="solid",
         )
         ax_error.plot(
-            time,
+            plot_time,
             np.abs(instantaneous_error),
             label="Instantaneous",
             linewidth=1.5,
@@ -169,11 +172,11 @@ def check_conservation_energy(post, args):
             linestyle="solid",
         )
         ax_error.plot(
-            time, dt, label="dt", linewidth=1.5, color="red", linestyle="solid"
+            plot_time, dt, label="dt", linewidth=1.5, color="red", linestyle="solid"
         )
 
         # Setting plot options
-        ax_error.set_xlim(np.nanmin(time), np.nanmax(time))
+        ax_error.set_xlim(np.nanmin(plot_time), np.nanmax(plot_time))
         ax_error.set_xlabel(r"$(u_{\mathrm{ref}}/L_{\mathrm{ref}})t$")
         ax_error.set_yscale("log")
 
