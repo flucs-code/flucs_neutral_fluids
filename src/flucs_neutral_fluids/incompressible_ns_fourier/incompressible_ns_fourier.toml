@@ -1,0 +1,30 @@
+[dimensions]
+nx = 24
+ny = 24
+nz = 24
+Lx = 6.283185307179586
+Ly = 6.283185307179586
+Lz = 6.283185307179586
+
+[parameters]
+# Advective units. Positive infinity disables viscosity or rotation.
+reynolds_number = 1000.0
+rossby_number = inf
+# Direction in [z, x, y] order. Its magnitude has no effect.
+rotation_axis = [1.0, 0.0, 0.0]
+
+[init]
+# Gaussian and white-noise amplitudes follow the core convention before
+# projection and removal of the mean velocity.
+method = "gaussian"
+components = ["kz", "kx", "ky"]
+
+[forcing]
+# Use "ornstein_uhlenbeck" to enable band-limited stirring. Its configured
+# amplitudes describe the process before projection, in [z, x, y] order.
+# A restart starts a new forcing realization.
+method = ""
+
+[output.0d]
+save_steps = 1
+diags = ["scalar_budgets"]
