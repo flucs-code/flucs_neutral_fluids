@@ -288,7 +288,7 @@ __device__ void complete_timestep_stage(
         return;
     }
 
-    // Final projection (likely a no-op due to other projections)
+    // Project the stage velocity, including the forcing contribution.
     const Wavevector k = get_wavevector(index);
     project_vector(k, k.squared_norm(), fields);
 }
@@ -393,6 +393,10 @@ struct ExplicitRate_Functor {
             FLUCS_COMPLEX forcing_fields[3];
             get_forcing_fields(index, fields_global, forcing_fields);
             add_forcing_explicit(index, dt, time, step, forcing_fields, terms);
+
+            // Measure the forcing contribution to the divergence-free dynamics.
+            const Wavevector k = get_wavevector(index);
+            project_vector(k, k.squared_norm(), terms);
 #endif
         }
 

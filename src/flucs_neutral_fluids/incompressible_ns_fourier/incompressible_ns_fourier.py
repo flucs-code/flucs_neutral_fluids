@@ -12,7 +12,7 @@ from flucs import cupy as cp
 from flucs.diagnostic import FlucsDiagnostic
 from flucs.input import InvalidFlucsInputFileError
 from flucs.solvers.fourier.fourier_system import FourierSystem
-from flucs.utilities.cupy import KernelWrapper, cupy_get_device_array
+from flucs.utilities.cupy import KernelWrapper
 
 from .incompressible_ns_fourier_diagnostics import InvariantsDiag
 
@@ -34,19 +34,6 @@ class IncompressibleNSFourier(FourierSystem):
 
     # Diagnostics
     diags: ClassVar[set[type[FlucsDiagnostic]]] = {InvariantsDiag}
-
-    def ready(self) -> None:
-        super().ready()
-        if self.input["forcing.method"] == "ornstein_uhlenbeck":
-            # Use the same projected OU state in evolution and diagnostics.
-            self.forcing_fields = cupy_get_device_array(
-                self.cupy_module,
-                "ornstein_uhlenbeck_forcing_global",
-                (self.number_of_fields, *self.half_tuple),
-                self.complex,
-            )
-            self.project_vector_field(self.forcing_fields, in_place=True)
-            self.forcing_fields[:, 0, 0, 0] = 0
 
     def register_kernels(self) -> None:
         # Velocity and vorticity are transformed to real space together.
@@ -183,15 +170,6 @@ class IncompressibleNSFourier(FourierSystem):
         # Define such that the solver knows to use this systems hook
         self.module_options.define_flag("COMPLETE_TIMESTEP_STAGE")
 
-    def prepare_forcing(self) -> None:
-        # Call to the solvers usual forcing preparation
-        super().prepare_forcing()
-
-        # Project the Ornstein-Uhlenbeck forcing field to be divergence-free
-        if self.input["forcing.method"] == "ornstein_uhlenbeck":
-            self.project_vector_field(self.forcing_fields, in_place=True)
-            self.forcing_fields[:, 0, 0, 0] = 0
-
     def compute_nonlinear_terms(
         self, current_dt, current_time, current_step, fields, calculate_cfl
     ) -> None:
@@ -261,7 +239,7 @@ class IncompressibleNSFourier(FourierSystem):
         In-place projection requires a writable array. For CuPy arrays,
         in-place projection also requires C-contiguous storage.
 
-        The mean mode is preserved.
+        The k=0 mode is preserved.
         """
         # Make a copy if not operating in place
         if not in_place:
