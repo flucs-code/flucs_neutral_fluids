@@ -7,12 +7,8 @@ nz = 64
 nx = 64
 ny = 64
 
-[dealiasing]
-method = "two-thirds"
-
 [parameters]
 reynolds_number = 20.0
-rossby_number = inf
 
 [init]
 amplitude = 1.0
