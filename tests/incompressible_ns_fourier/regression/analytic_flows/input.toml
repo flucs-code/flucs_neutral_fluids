@@ -1,0 +1,34 @@
+[setup]
+solver = "FourierSolver"
+system = "IncompressibleNSFourier"
+
+[dimensions]
+nz = 64
+nx = 64
+ny = 64
+
+[dealiasing]
+method = "two-thirds"
+
+[parameters]
+reynolds_number = 20.0
+rossby_number = inf
+
+[init]
+amplitude = 1.0
+
+[timestepping]
+method = "ssprk3e"
+
+[time]
+dt_method = "discrete"
+dt_max = 0.0078125
+max_cfl = 0.5
+tfinal = 1.0
+
+[output.0d]
+save_steps = 128
+diags = [{name = "invariants", options = {invariants = ["energy", "helicity", "enstrophy"]}}]
+
+[restart]
+write_restart_file = false

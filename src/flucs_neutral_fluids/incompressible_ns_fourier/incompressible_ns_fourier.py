@@ -264,7 +264,7 @@ class IncompressibleNSFourier(FourierSystem):
                 "init.wavevector is outside the solved Fourier grid."
             )
 
-        # Construct orthogonal polarisations for the requested wavevector
+        # Construct an orthonormal basis perpendicular to the wavevector
         wavevector = np.array([self.kz[ikz], self.kx[ikx], self.ky[iky]])
         if conjugate:
             wavevector = -wavevector
@@ -272,12 +272,14 @@ class IncompressibleNSFourier(FourierSystem):
         k_unit_vector = wavevector / np.linalg.norm(wavevector)
         reference = np.eye(3)[np.argmin(np.abs(k_unit_vector))]
         
-        first = np.cross(reference, k_unit_vector)
-        first /= np.linalg.norm(first)
-        second = np.cross(k_unit_vector, first)
+        basis_e1 = np.cross(reference, k_unit_vector)
+        basis_e1 /= np.linalg.norm(basis_e1)
+        basis_e2 = np.cross(k_unit_vector, basis_e1)
 
         # The real wave has peak speed init.amplitude
-        coefficient = 0.5 * self.input["init.amplitude"] * (first + 1j * second)
+        coefficient = (
+            0.5 * self.input["init.amplitude"] * (basis_e1 + 1j * basis_e2)
+        )
         if conjugate:
             coefficient = coefficient.conj()
 
