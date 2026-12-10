@@ -72,14 +72,17 @@ def check_invariants(io_path, time, initial_invariants, decay_rate, rtol, atol):
 
 @pytest.mark.gpu
 @pytest.mark.parametrize("precision", ("single", "double"))
-def test_inertial_wave(tmp_path, precision, tolerances):
+def test_inertial_wave(tmp_path, precision, tolerance):
     """
     Check the phase, helicity, and viscous decay of a rotating Fourier mode.
     """
 
-    # Extract global tolerances
-    rtol, atol = tolerances
+    # Get input path
     input_path = pl.Path(__file__).parent / "analytic_flows" / "input.toml"
+
+    # Set numerical tolerances
+    rtol = 100 * tolerance
+    atol = 100 * tolerance
 
     # Define parameters for the inertial wave test
     lengths = (4 * np.pi, 2 * np.pi, 3 * np.pi)
@@ -161,7 +164,7 @@ def test_inertial_wave(tmp_path, precision, tolerances):
     ),
 )
 def test_analytic_vortex(
-    tmp_path, precision, method, initial_invariants, k_squared, tolerances
+    tmp_path, precision, method, initial_invariants, k_squared, tolerance
 ):
     """
     Check against analytic solutions for Taylor-Green and ABC flows.
@@ -169,8 +172,9 @@ def test_analytic_vortex(
     # Get input path
     input_path = pl.Path(__file__).parent / "analytic_flows" / "input.toml"
 
-    # Unpack global tolerances
-    rtol, atol = tolerances
+    # Set numerical tolerances
+    rtol = 100 * tolerance
+    atol = 100 * tolerance
 
     # Set up simulation parameters
     override = {
