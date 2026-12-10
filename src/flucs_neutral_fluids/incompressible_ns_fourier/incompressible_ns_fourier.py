@@ -23,11 +23,11 @@ from .incompressible_ns_fourier_diagnostics import (
 
 class IncompressibleNSFourier(FourierSystem):
     """
-    Fourier solver for incompressible Navier-Stokes equations. 
+    Fourier solver for incompressible Navier-Stokes equations.
     """
 
     # General setup
-    number_of_fields = 3 # ordered as u = (u_z, u_x, u_y)
+    number_of_fields = 3  # ordered as u = (u_z, u_x, u_y)
     number_of_dft_derivatives = 6  # Velocity and vorticity
     number_of_dft_bits = 3  # Velocity cross vorticity
 
@@ -175,7 +175,7 @@ class IncompressibleNSFourier(FourierSystem):
 
     def _set_analytic_solutions(self, method: str) -> None:
         """
-        Set the initial velocity for the Taylor–Green vortices and ABC flow.
+        Set the initial velocity for the Taylor-Green vortices and ABC flow.
         """
 
         # Check the box used by the analytic solution is compatible with input
@@ -248,7 +248,11 @@ class IncompressibleNSFourier(FourierSystem):
         """
 
         mode = tuple(self.input["init.wavevector"])
-        if len(mode) != 3 or not any(mode) or any(type(n) is not int for n in mode):
+        if (
+            len(mode) != 3
+            or not any(mode)
+            or any(type(n) is not int for n in mode)
+        ):
             raise InvalidFlucsInputFileError(
                 "init.wavevector must contain three integer mode numbers "
                 "and be nonzero."
@@ -257,9 +261,13 @@ class IncompressibleNSFourier(FourierSystem):
         # Store the conjugate partner if the requested mode has negative ky
         conjugate = mode[2] < 0
         ikz, ikx, iky = (-n for n in mode) if conjugate else mode
-        if any(
-            abs(n) > (size - 1) // 2 for n, size in zip(mode, self.full_tuple)
-        ) or not self.get_solved_grid_mask()[ikz, ikx, iky]:
+        if (
+            any(
+                abs(n) > (size - 1) // 2
+                for n, size in zip(mode, self.full_tuple)
+            )
+            or not self.get_solved_grid_mask()[ikz, ikx, iky]
+        ):
             raise InvalidFlucsInputFileError(
                 "init.wavevector is outside the solved Fourier grid."
             )
@@ -271,7 +279,7 @@ class IncompressibleNSFourier(FourierSystem):
 
         k_unit_vector = wavevector / np.linalg.norm(wavevector)
         reference = np.eye(3)[np.argmin(np.abs(k_unit_vector))]
-        
+
         basis_e1 = np.cross(reference, k_unit_vector)
         basis_e1 /= np.linalg.norm(basis_e1)
         basis_e2 = np.cross(k_unit_vector, basis_e1)
@@ -344,7 +352,7 @@ class IncompressibleNSFourier(FourierSystem):
         # Create wavevector of shape (number_of_fields, nz, nx, half_ny)
         wavevectors = np.stack(self.get_broadcast_wavenumbers(), axis=0)
 
-        # Compute unit wavevector 
+        # Compute unit wavevector
         k2 = np.sum(wavevectors**2, axis=0)
         k_unit_vector = np.zeros_like(wavevectors)
         np.divide(wavevectors, np.sqrt(k2), out=k_unit_vector, where=k2 != 0)
@@ -375,7 +383,7 @@ class IncompressibleNSFourier(FourierSystem):
         # Viscosity contributes equally to the three diagonal entries.
         diagonal = np.arange(self.number_of_fields)
         linear_matrix[diagonal, diagonal] = self.inverse_reynolds * k2
-        
+
         return linear_matrix
 
     def project_vector_field(self, fields, *, in_place: bool = False):

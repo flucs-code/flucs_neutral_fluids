@@ -10,7 +10,6 @@ import pytest
 from flucs.testing import create_test_system
 from netCDF4 import Dataset
 
-
 INPUT_PATH = pl.Path(__file__).parent / "analytic_flows" / "input.toml"
 
 
@@ -31,15 +30,13 @@ def check_fields(fields, expected_velocity, rtol):
     assert fields.shape == expected_fields.shape
 
     # Compute the relative error of the Fourier coefficients.
-    relative_error = np.linalg.norm(
-        fields - expected_fields
-    ) / np.linalg.norm(expected_fields)
+    relative_error = np.linalg.norm(fields - expected_fields) / np.linalg.norm(
+        expected_fields
+    )
 
     # Check that it is below tolerance.
-    assert relative_error < rtol, (
-        f"Relative field error: {relative_error:.3e}"
-    )
-    npt.assert_array_equal(fields[:, 0, 0, 0], 0) # Check the zero mode
+    assert relative_error < rtol, f"Relative field error: {relative_error:.3e}"
+    npt.assert_array_equal(fields[:, 0, 0, 0], 0)  # Check the zero mode
 
 
 def check_invariants(io_path, time, initial_invariants, decay_rate, rtol, atol):
@@ -48,7 +45,6 @@ def check_invariants(io_path, time, initial_invariants, decay_rate, rtol, atol):
     """
 
     with Dataset(io_path / "output.0d.nc") as output:
-
         # Only a single output group is expected
         group = output.groups["0"]
         saved_time = np.ma.filled(group["time"][:], np.nan)
@@ -57,7 +53,6 @@ def check_invariants(io_path, time, initial_invariants, decay_rate, rtol, atol):
         # Loop over computed invariants and check their decay
         invariants = group.groups["invariants"]
         for name, initial_value in initial_invariants.items():
-
             # Exponential decay of quadratic invariants
             final_value = initial_value * np.exp(-2 * decay_rate * time)
             values = np.ma.filled(invariants[name][[0, -1]], np.nan)
@@ -91,9 +86,9 @@ def test_inertial_wave(tmp_path, precision, tolerances):
     # Define parameters for the inertial wave test
     lengths = (4 * np.pi, 2 * np.pi, 3 * np.pi)
     mode = (1, 2, -1)
-    rotation_axis = np.array([1.0, 2.0, 3.0]) # off axis rotation
+    rotation_axis = np.array([1.0, 2.0, 3.0])  # off axis rotation
     rossby_number = 0.4
-    
+
     override = {
         "setup.precision": precision,
         "dimensions.Lz": lengths[0],
@@ -148,15 +143,13 @@ def test_inertial_wave(tmp_path, precision, tolerances):
         final = np.exp(-decay_rate * time) * (
             basis_e1 * np.cos(final_phase) - basis_e2 * np.sin(final_phase)
         )
-        
+
         check_fields(system.fields_initial, initial, rtol)
         check_fields(system.get_fields().get(), final, rtol)
 
     # Check invariants
     initial_invariants = {"W": 0.5, "H": kmod, "Z": 0.5 * kmod**2}
-    check_invariants(
-        tmp_path, time, initial_invariants, decay_rate, rtol, atol
-    )
+    check_invariants(tmp_path, time, initial_invariants, decay_rate, rtol, atol)
 
 
 @pytest.mark.gpu
@@ -173,7 +166,7 @@ def test_analytic_vortex(
     tmp_path, precision, method, initial_invariants, k_squared, tolerances
 ):
     """
-    Check against analytic solutions for Taylor–Green and ABC flows.
+    Check against analytic solutions for Taylor-Green and ABC flows.
     """
 
     # Unpack global tolerances
@@ -233,6 +226,4 @@ def test_analytic_vortex(
         check_fields(system.get_fields().get(), final_velocity, rtol)
 
     # Check the decay of the invariants
-    check_invariants(
-        tmp_path, time, initial_invariants, decay_rate, rtol, atol
-    )
+    check_invariants(tmp_path, time, initial_invariants, decay_rate, rtol, atol)

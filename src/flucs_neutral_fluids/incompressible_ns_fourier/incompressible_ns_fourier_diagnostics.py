@@ -169,7 +169,6 @@ class InvariantsDiag(FlucsDiagnostic):
 
         # Iterate over invariants and compute diagnostics
         for symbol in self.get_invariant:
-
             # Invariant
             invariant = self.get_invariant[symbol](fields).get().item()
             self.save_data(symbol, invariant)
@@ -179,7 +178,11 @@ class InvariantsDiag(FlucsDiagnostic):
             time_derivative = np.nan
 
             if current_step > 0 and current_dt > 0:
-                previous = self.get_invariant[symbol](self.system.get_fields(1)).get().item()
+                previous = (
+                    self.get_invariant[symbol](self.system.get_fields(1))
+                    .get()
+                    .item()
+                )
                 time_derivative = (invariant - previous) / current_dt
 
             self.save_data(rate, time_derivative)
@@ -191,9 +194,7 @@ class InvariantsDiag(FlucsDiagnostic):
             self.save_data(f"{rate}_nonlinear", nonlinear)
 
             # Forcing terms
-            forcing = (
-                self.get_forcing_rate[symbol](*explicit_args).get().item()
-            )
+            forcing = self.get_forcing_rate[symbol](*explicit_args).get().item()
             self.save_data(f"{rate}_forcing", forcing)
 
             # Viscous terms
@@ -220,13 +221,17 @@ class InvariantsDiag(FlucsDiagnostic):
             # Instantaneous budget error
             self.save_data(
                 f"{rate}_error",
-                time_derivative - nonlinear - forcing - viscous - hyperdissipation,
+                time_derivative
+                - nonlinear
+                - forcing
+                - viscous
+                - hyperdissipation,
             )
 
         # Projection diagnostics
         divergence = np.sqrt(self.get_divergence_squared(fields).get().item())
         gradient = np.sqrt(self.get_gradient_squared(fields).get().item())
-        
+
         self.save_data("divergence_rms", divergence)
         self.save_data(
             "divergence_normalized", divergence / gradient if gradient else 0.0
@@ -255,7 +260,8 @@ class InvariantsDiag1D(FlucsDiagnostic):
         invariants = tuple(dict.fromkeys(self.invariants))
         if set(invariants) - available_invariants.keys():
             raise ValueError(
-                f"{self.name} only supports invariants {tuple(available_invariants)}."
+                f"{self.name} only supports invariants "
+                f"{tuple(available_invariants)}."
             )
 
         valid_spectra = ("kz", "kx", "ky", "kperp", "kmod")
@@ -287,7 +293,8 @@ class InvariantsDiag1D(FlucsDiagnostic):
                 symbol, invariant = available_invariants[invariant_name]
                 key = (spectrum, symbol)
 
-                # Define variable names for contributions to the budget, and register them as diagnostic variables.
+                # Define variable names for contributions to the budget, and
+                # register them as diagnostic variables.
                 rate = f"d{symbol}dt"
 
                 for name in (
@@ -340,7 +347,7 @@ class InvariantsDiag1D(FlucsDiagnostic):
         current_time = self.system.time_float(self.system.current_time)
         current_step = self.system.int(self.system.current_step)
         adaptive_rate = self.system.float(self.system.adaptive_rate)
-        
+
         fields = self.system.get_fields()
 
         # Iterate over spectra and invariants to save.
@@ -355,7 +362,11 @@ class InvariantsDiag1D(FlucsDiagnostic):
 
             # Forcing
             forcing = self.get_forcing_rate[key](
-                fields, self.system.dft_bits, current_dt, current_time, current_step
+                fields,
+                self.system.dft_bits,
+                current_dt,
+                current_time,
+                current_step,
             ).get()
             self.save_data(f"{group}/{rate}_forcing", forcing)
 
@@ -392,13 +403,16 @@ class InvariantsFluxesDiag(FlucsDiagnostic):
         invariants = tuple(dict.fromkeys(self.invariants))
         if set(invariants) - available_invariants.keys():
             raise ValueError(
-                f"{self.name} only supports invariants {tuple(available_invariants)}."
+                f"{self.name} only supports invariants "
+                f"{tuple(available_invariants)}."
             )
 
         valid_fluxes = ("kz", "kx", "ky", "kperp", "kmod")
         fluxes = tuple(dict.fromkeys(self.fluxes))
         if set(fluxes) - set(valid_fluxes):
-            raise ValueError(f"{self.name} only supports 1D fluxes {valid_fluxes}.")
+            raise ValueError(
+                f"{self.name} only supports 1D fluxes {valid_fluxes}."
+            )
 
         # Set up arguments for the reduction functors.
         fields_arg = "const FLUCS_COMPLEX (*)[HALFSIZE]"
@@ -424,7 +438,8 @@ class InvariantsFluxesDiag(FlucsDiagnostic):
                 symbol, invariant = available_invariants[invariant_name]
                 key = (flux, symbol)
 
-                # Define variable names for contributions to the budget, and register them as diagnostic variables.
+                # Define variable names for contributions to the budget, and
+                # register them as diagnostic variables.
                 rate = f"d{symbol}dt"
 
                 for name in (
@@ -539,5 +554,9 @@ class InvariantsFluxesDiag(FlucsDiagnostic):
             # Instantaneous budget error
             self.save_data(
                 f"{group}/{rate}_error",
-                time_derivative - nonlinear - forcing - viscous - hyperdissipation,
+                time_derivative
+                - nonlinear
+                - forcing
+                - viscous
+                - hyperdissipation,
             )

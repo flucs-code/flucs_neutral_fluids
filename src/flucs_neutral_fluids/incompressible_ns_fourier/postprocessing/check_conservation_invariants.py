@@ -5,7 +5,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 from flucs.postprocessing import FlucsPostProcessing
 
-
 INVARIANTS = {
     "energy": ("W", "kinetic energy"),
     "helicity": ("H", "kinetic helicity"),
@@ -29,9 +28,8 @@ def check_conservation_energy(post, args):
         ax_invariant, ax_balance, ax_error = axs
 
         # Set figure title
-        figure_name = (
-            f"check_conservation_{args.invariant}_{pl.Path(nc_path).parent.name}"
-        )
+        simulation_name = pl.Path(nc_path).parent.name
+        figure_name = f"check_conservation_{args.invariant}_{simulation_name}"
         fig.canvas.manager.set_window_title(figure_name)
 
         # Read data from netCDF file
@@ -172,7 +170,12 @@ def check_conservation_energy(post, args):
             linestyle="solid",
         )
         ax_error.plot(
-            plot_time, dt, label="dt", linewidth=1.5, color="red", linestyle="solid"
+            plot_time,
+            dt,
+            label="dt",
+            linewidth=1.5,
+            color="red",
+            linestyle="solid",
         )
 
         # Setting plot options
@@ -206,7 +209,8 @@ if __name__ == "__main__":
         ),
     )
     parser.add_argument(
-        "--invariant", "-i",
+        "--invariant",
+        "-i",
         choices=INVARIANTS,
         default="energy",
         help="Invariant to plot (default is the energy energy).",

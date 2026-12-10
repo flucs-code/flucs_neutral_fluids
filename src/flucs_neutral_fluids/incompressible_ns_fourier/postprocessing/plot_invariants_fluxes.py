@@ -104,7 +104,9 @@ def plot_invariants_fluxes(post, args):
             forcing_flux = forcing[:, -1, None] - forcing[:, mask]
             dissipation_flux = -(viscous[:, mask] + hyperdissipation[:, mask])
             forcing_flux_avg = np.nanmean(forcing_flux[mask_time], axis=0)
-            dissipation_flux_avg = np.nanmean(dissipation_flux[mask_time], axis=0)
+            dissipation_flux_avg = np.nanmean(
+                dissipation_flux[mask_time], axis=0
+            )
 
             ax.plot(
                 dimension,
@@ -214,7 +216,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(
         parents=[FlucsPostProcessing.parser()],
         description=(
-            "Plot cumulative invariant transfers for incompressible Navier-Stokes."
+            "Plot cumulative invariant transfers in wavenumber space."
         ),
     )
 

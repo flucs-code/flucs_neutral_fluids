@@ -18,9 +18,7 @@ def check_incompressibility(post, args):
         ax_divergence, ax_mean = axs
 
         # Set figure title
-        figure_name = (
-            f"check_incompressibility_{pl.Path(nc_path).parent.name}"
-        )
+        figure_name = f"check_incompressibility_{pl.Path(nc_path).parent.name}"
         fig.canvas.manager.set_window_title(figure_name)
 
         # Read data from NetCDF file
