@@ -138,8 +138,13 @@ def check_conservation_energy(post, args):
         integrand = (
             0.5 * (rate_error[1:] + rate_error[:-1]) * np.diff(plot_time)
         )  # Manual trapezoidal rule
+        invariant_avg = post.avg(
+            invariant[1:],
+            time[1:],
+            boundaries=[max(0, boundary - 1) for boundary in boundaries],
+        )
         normalisation = np.abs(
-            np.maximum(invariant[0], np.average(invariant[1:]))
+            np.maximum(invariant[0], invariant_avg)
         )  # For either decaying or steady-state problems
 
         accumulated_error = np.full_like(time, np.nan, dtype=float)
