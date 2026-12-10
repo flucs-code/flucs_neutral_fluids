@@ -10,9 +10,6 @@ import pytest
 from flucs.testing import create_test_system
 from netCDF4 import Dataset
 
-INPUT_PATH = pl.Path(__file__).parent / "analytic_flows" / "input.toml"
-
-
 ################################################################################
 # Helpers
 ################################################################################
@@ -82,6 +79,7 @@ def test_inertial_wave(tmp_path, precision, tolerances):
 
     # Extract global tolerances
     rtol, atol = tolerances
+    input_path = pl.Path(__file__).parent / "analytic_flows" / "input.toml"
 
     # Define parameters for the inertial wave test
     lengths = (4 * np.pi, 2 * np.pi, 3 * np.pi)
@@ -100,7 +98,7 @@ def test_inertial_wave(tmp_path, precision, tolerances):
         "init.wavevector": list(mode),
     }
 
-    with create_test_system(INPUT_PATH, tmp_path, override=override) as (
+    with create_test_system(input_path, tmp_path, override=override) as (
         flucs_input,
         solver,
         system,
@@ -168,6 +166,8 @@ def test_analytic_vortex(
     """
     Check against analytic solutions for Taylor-Green and ABC flows.
     """
+    # Get input path
+    input_path = pl.Path(__file__).parent / "analytic_flows" / "input.toml"
 
     # Unpack global tolerances
     rtol, atol = tolerances
@@ -182,7 +182,7 @@ def test_analytic_vortex(
     if method == "taylor_green_3d":
         override["time.tfinal"] = 0.0  # Only check the initial state
 
-    with create_test_system(INPUT_PATH, tmp_path, override=override) as (
+    with create_test_system(input_path, tmp_path, override=override) as (
         flucs_input,
         solver,
         system,
