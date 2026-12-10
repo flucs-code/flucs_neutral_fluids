@@ -12,12 +12,16 @@ from flucs import cupy as cp
 from flucs.diagnostic import FlucsDiagnostic
 from flucs.input import InvalidFlucsInputFileError
 from flucs.solvers.fourier.fourier_system import FourierSystem
+from flucs.solvers.fourier.fourier_system_forcing import FourierSystemForcing
 from flucs.utilities.cupy import KernelWrapper
 
 from .incompressible_ns_fourier_diagnostics import (
     InvariantsDiag,
     InvariantsDiag1D,
     InvariantsFluxesDiag,
+)
+from .incompressible_ns_fourier_forcing import (
+    IncompressibleNSFourierHelicalForcing,
 )
 
 
@@ -41,6 +45,11 @@ class IncompressibleNSFourier(FourierSystem):
         InvariantsDiag,
         InvariantsDiag1D,
         InvariantsFluxesDiag,
+    }
+
+    # Supported forcing
+    system_forcing_methods: ClassVar[dict[str, type[FourierSystemForcing]]] = {
+        "helical_control": IncompressibleNSFourierHelicalForcing,
     }
 
     def register_kernels(self) -> None:

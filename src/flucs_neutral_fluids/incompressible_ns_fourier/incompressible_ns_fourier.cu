@@ -84,6 +84,18 @@ __device__ __forceinline__ void load_vector(
         velocity[component] = fields_global[component][index];
 }
 
+__device__ __forceinline__ FLUCS_FLOAT real_inner_product(
+    const FLUCS_COMPLEX (&a)[3], const FLUCS_COMPLEX (&b)[3]
+) {
+    // Take the real part of the dot product of conjugate(a) with b.
+    FLUCS_FLOAT result = 0;
+    #pragma unroll
+    for (int component = 0; component < 3; ++component)
+        result += a[component].real() * b[component].real()
+                + a[component].imag() * b[component].imag();
+    return result;
+}
+
 extern "C" {
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -296,22 +308,80 @@ __device__ void complete_timestep_stage(
 } // extern "C"
 
 ////////////////////////////////////////////////////////////////////////////////
+// Forcing
+////////////////////////////////////////////////////////////////////////////////
+
+#ifdef FORCING_METHOD_HELICAL_CONTROL
+__device__ void add_forcing_explicit(
+    const size_t index,
+    const FLUCS_FLOAT current_dt,
+    const double current_time,
+    const long long current_step,
+    const FLUCS_COMPLEX fields_forcing[NUMBER_OF_FIELDS],
+    FLUCS_COMPLEX explicit_terms[NUMBER_OF_FIELDS]
+) {
+    // Return if the mode is outside the forcing range.
+    if (!forcing_range_mask(index))
+        return;
+
+    // Wavenumbers
+    const Wavevector k = get_wavevector(index);
+    const FLUCS_FLOAT k2 = k.squared_norm();
+    const FLUCS_FLOAT kmod = flucs_sqrt(k2);
+
+    // Divergence-free velocity and corresponding vorticity
+    FLUCS_COMPLEX velocity[3] = {
+        fields_forcing[0], fields_forcing[1], fields_forcing[2]
+    };
+    project_vector(k, k2, velocity);
+
+    FLUCS_COMPLEX vorticity[3];
+    fourier_curl(k, velocity, vorticity);
+
+    // Split into curl eigenstates u_+ and u_- = (u +/- omega / |k|) / 2.
+    FLUCS_COMPLEX u_plus[3], u_minus[3];
+    #pragma unroll
+    for (int component = 0; component < 3; ++component) {
+        const FLUCS_COMPLEX scaled_vorticity = vorticity[component] / kmod;
+        u_plus[component]  = (FLUCS_FLOAT)0.5 * (velocity[component] + scaled_vorticity);
+        u_minus[component] = (FLUCS_FLOAT)0.5 * (velocity[component] - scaled_vorticity);
+    }
+
+    // Skip modes with negligible amplitude.
+    const FLUCS_FLOAT plus_squared = real_inner_product(u_plus, u_plus);
+    const FLUCS_FLOAT minus_squared = real_inner_product(u_minus, u_minus);
+    const FLUCS_FLOAT minimum_squared = (FLUCS_FLOAT)1e-30;
+    if ((FORCING_EPSILON_PLUS > 0 && plus_squared < minimum_squared)
+        || (FORCING_EPSILON_MINUS > 0 && minus_squared < minimum_squared))
+        return;
+
+    // A gain of P / |u|^2 supplies power P to that eigenstate.
+    const FLUCS_FLOAT plus_rate = FORCING_EPSILON_PLUS > 0
+        ? FORCING_EPSILON_PLUS / plus_squared : 0;
+    const FLUCS_FLOAT minus_rate = FORCING_EPSILON_MINUS > 0
+        ? FORCING_EPSILON_MINUS / minus_squared : 0;
+
+    // Limit both rates equally to preserve the modal injection imbalance.
+    const FLUCS_FLOAT max_rate = plus_rate > minus_rate ? plus_rate : minus_rate;
+    const FLUCS_FLOAT ratio = current_dt * max_rate / ((FLUCS_FLOAT)0.2);
+    const FLUCS_FLOAT limiter = FLOAT_ONE / (FLOAT_ONE + ratio * ratio);
+    const FLUCS_FLOAT limited_plus_rate = limiter * plus_rate;
+    const FLUCS_FLOAT limited_minus_rate = limiter * minus_rate;
+
+    // The explicit terms are stored on the left-hand side.
+    #pragma unroll
+    for (int component = 0; component < 3; ++component) {
+        explicit_terms[component] -= limited_plus_rate * u_plus[component]
+                                   + limited_minus_rate * u_minus[component];
+    }
+}
+#endif // FORCING_METHOD_HELICAL_CONTROL
+
+////////////////////////////////////////////////////////////////////////////////
 // Scalar diagnostic contributions
 ////////////////////////////////////////////////////////////////////////////////
 
 enum Invariant { Energy, Helicity, Enstrophy };
-
-__device__ __forceinline__ FLUCS_FLOAT real_inner_product(
-    const FLUCS_COMPLEX (&a)[3], const FLUCS_COMPLEX (&b)[3]
-) {
-    // Take the real part of the dot product of conjugate(a) with b.
-    FLUCS_FLOAT result = 0;
-    #pragma unroll
-    for (int component = 0; component < 3; ++component)
-        result += a[component].real() * b[component].real()
-                + a[component].imag() * b[component].imag();
-    return result;
-}
 
 // Compute the modal energy, helicity or enstrophy.
 template<Invariant invariant>

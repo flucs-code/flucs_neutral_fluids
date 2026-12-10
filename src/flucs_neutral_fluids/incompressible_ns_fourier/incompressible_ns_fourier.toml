@@ -22,6 +22,10 @@ wavevector = [1, 1, 1]
 [forcing]
 method = ""
 
+# helical_control
+energy_injection_rate = 0.1  # Total target power across the forced modes
+injection_imbalance = 0.0    # Ratio of helicity to energy injection rates
+
 [output.fluxes]
 save_steps = -1
 diags = []
