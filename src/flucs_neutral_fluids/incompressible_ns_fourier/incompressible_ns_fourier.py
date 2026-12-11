@@ -54,9 +54,9 @@ class IncompressibleNSFourier(FourierSystem):
 
     def register_kernels(self) -> None:
         # Velocity is transformed to real space in [z, x, y] order.
-        # Nonlinear terms are of the form 
-        # 
-        #    - P( u dot grad u ) = - P div (u u^T) 
+        # Nonlinear terms are of the form
+        #
+        #    - P( u dot grad u ) = - P div (u u^T)
         #                        = - P div (u u^T - u_z^2 I)
         #                        = - P (ik (u u^T - u_z^2 I))
         #
