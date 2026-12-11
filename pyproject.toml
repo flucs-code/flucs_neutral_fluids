@@ -31,6 +31,7 @@ fallback_version = "0.0"
 
 [project.entry-points."flucs.systems"]
 IncompressibleNSFourier = "flucs_neutral_fluids.incompressible_ns_fourier.incompressible_ns_fourier:IncompressibleNSFourier"
+RRHDFourier = "flucs_neutral_fluids.rrhd_fourier.rrhd_fourier:RRHDFourier"
 
 [tool.ruff.lint]
 select = [
