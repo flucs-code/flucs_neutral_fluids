@@ -248,17 +248,17 @@ __device__ void add_nonlinear_terms(
     const Wavevector k = get_wavevector(index);
 
     // Load the five required products of velocity components.
-    const FLUCS_COMPLEX xx = dft_bits_global[0][index];
-    const FLUCS_COMPLEX yy = dft_bits_global[1][index];
-    const FLUCS_COMPLEX xy = dft_bits_global[2][index];
-    const FLUCS_COMPLEX xz = dft_bits_global[3][index];
-    const FLUCS_COMPLEX yz = dft_bits_global[4][index];
+    const FLUCS_COMPLEX ux_ux = dft_bits_global[0][index];
+    const FLUCS_COMPLEX uy_uy = dft_bits_global[1][index];
+    const FLUCS_COMPLEX ux_uy = dft_bits_global[2][index];
+    const FLUCS_COMPLEX ux_uz = dft_bits_global[3][index];
+    const FLUCS_COMPLEX uy_uz = dft_bits_global[4][index];
 
     // Construct momentum-flux divergence and project
     FLUCS_COMPLEX flux[3] = {
-        k.x * xz + k.y * yz,
-        k.x * xx + k.y * xy + k.z * xz,
-        k.x * xy + k.y * yy + k.z * yz
+        k.x * ux_uz + k.y * uy_uz,
+        k.x * ux_ux + k.y * ux_uy + k.z * ux_uz,
+        k.x * ux_uy + k.y * uy_uy + k.z * uy_uz
     };
     project_vector(k, k.squared_norm(), flux);
 
