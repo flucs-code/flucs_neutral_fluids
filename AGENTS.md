@@ -28,8 +28,8 @@ In physical units the equations are
 Here `nu` is the kinematic viscosity, `rho` is the constant density, and
 `f` is any prescribed acceleration. The pressure includes the centrifugal
 potential. Here `Omega` is the magnitude of the angular velocity.
-The pseudospectral solver uses the rotational form of advection
-and eliminates pressure through the Fourier projection.
+The pseudospectral solver evaluates advection as the divergence of the
+momentum flux and eliminates pressure through the Fourier projection.
 
 Choose a reference length `L_ref` and speed `u_ref`. The units of time,
 pressure, acceleration, and wavenumber are `L_ref/u_ref`,
@@ -68,12 +68,14 @@ left-hand side is `(1/Ro) * (rotation_axis × u)`. Set
   with the left-hand-side convention. For nonzero `k`, the linear operator
   is `(k²/Re) I + P_k (rotation_axis × ·) P_k / Ro`, where `P_k` projects
   onto the plane perpendicular to `k`.
-- The nonlinear path uses six inverse transforms for the velocity and
-  vorticity components and three forward transforms for `u × omega` per
-  nonlinear evaluation on each real-space grid. Keep the packed ordering
-  documented where the kernels are registered. Load aliased inputs before
-  storing the products and apply `DFT_FULLSIZE_FACTOR` in the Fourier RHS
-  hook. Use the shared dealiasing and FFT machinery.
+- The nonlinear path uses three inverse velocity transforms and five
+  forward transforms of momentum flux components per real-space grid.
+  Subtracting `u_z²` from each diagonal component makes the `zz` component
+  zero. The pressure projection removes the gradient introduced by the
+  subtraction. Keep the packed ordering documented where the kernels are
+  registered. Load aliased inputs before storing the products and apply
+  `DFT_FULLSIZE_FACTOR` to the projected divergence in the Fourier RHS hook.
+  Use the shared dealiasing and FFT machinery.
 - Keep changes in the style of the surrounding system. Use explicit field
   loads, short comments for each step, and small helpers for repeated Fourier
   operations such as projection and curl.

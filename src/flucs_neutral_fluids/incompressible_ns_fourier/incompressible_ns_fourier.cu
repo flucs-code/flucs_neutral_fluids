@@ -170,8 +170,8 @@ __device__ void get_linear_matrix(
     }
 }
 
-// Finds the derivatives (in Fourier space) required to construct the nonlinear
-// terms entering through the vorticity cross product
+// Copy the solved Fourier velocity to the inverse transform buffer without
+// computing derivatives.
 __global__ void find_derivatives(
     const FLUCS_COMPLEX fields_global[NUMBER_OF_FIELDS][HALFSIZE],
     FLUCS_COMPLEX derivatives_global[NUMBER_OF_DFT_DERIVATIVES][HALFSIZE]
@@ -182,36 +182,15 @@ __global__ void find_derivatives(
     if (index >= HALFSIZE)
         return;
 
-    // Check if mode should be zeroed
-    if (is_mode_padded(index)) {
-        derivatives_global[0][index] = 0;
-        derivatives_global[1][index] = 0;
-        derivatives_global[2][index] = 0;
-        derivatives_global[3][index] = 0;
-        derivatives_global[4][index] = 0;
-        derivatives_global[5][index] = 0;
-        return;
+    const bool padded = is_mode_padded(index);
+    #pragma unroll
+    for (int component = 0; component < NUMBER_OF_FIELDS; ++component) {
+        derivatives_global[component][index] = padded
+            ? FLUCS_COMPLEX(0) : fields_global[component][index];
     }
-
-    // Load velocity and compute vorticity
-    const Wavevector k = get_wavevector(index);
-    FLUCS_COMPLEX velocity[3];
-    FLUCS_COMPLEX vorticity[3];
-    load_vector(index, fields_global, velocity);
-    fourier_curl(k, velocity, vorticity);
-
-    // These arrays may alias, so load every remaining input before writing
-    // any nonlinear product.
-    derivatives_global[0][index] = velocity[0];
-    derivatives_global[1][index] = velocity[1];
-    derivatives_global[2][index] = velocity[2];
-    derivatives_global[3][index] = vorticity[0];
-    derivatives_global[4][index] = vorticity[1];
-    derivatives_global[5][index] = vorticity[2];
 }
 
-// Finds the nonlinear combinations of (real-space) derivatives required to
-// construct the nonlinear terms
+// Form the five real-space components of the momentum flux.
 __global__ void find_nonlinear_bits(
     const FLUCS_FLOAT derivatives_global[NUMBER_OF_DFT_DERIVATIVES][FULLSIZE],
     FLUCS_FLOAT products_global[NUMBER_OF_DFT_BITS][FULLSIZE],
@@ -245,24 +224,16 @@ __global__ void find_nonlinear_bits(
     if (!in_bounds)
         return;
 
-    // Derivatives and products can alias. Load all inputs before storing.
-    const FLUCS_FLOAT omega_z = derivatives_global[3][index];
-    const FLUCS_FLOAT omega_x = derivatives_global[4][index];
-    const FLUCS_FLOAT omega_y = derivatives_global[5][index];
-
-    // Form u x omega before the forward Fourier transform
-    const FLUCS_FLOAT velocity[3] = {u_z, u_x, u_y};
-    const FLUCS_FLOAT vorticity[3] = {omega_z, omega_x, omega_y};
-    FLUCS_FLOAT product[3];
-    cross_product(velocity, vorticity, product);
-
-    // Store products
-    products_global[0][index] = product[0];
-    products_global[1][index] = product[1];
-    products_global[2][index] = product[2];
+    // All velocities are loaded before writing because the buffers can alias.
+    // Subtract u_z^2 I, whose divergence is removed by the pressure projection.
+    products_global[0][index] = u_x * u_x - u_z * u_z;
+    products_global[1][index] = u_y * u_y - u_z * u_z;
+    products_global[2][index] = u_x * u_y;
+    products_global[3][index] = u_x * u_z;
+    products_global[4][index] = u_y * u_z;
 }
 
-// Add the projected nonlinear product to the explicit terms.
+// Add the projected divergence of the momentum flux to the explicit terms.
 __device__ void add_nonlinear_terms(
     const size_t index, const FLUCS_FLOAT dt, const double current_time,
     const long long current_step,
@@ -273,18 +244,30 @@ __device__ void add_nonlinear_terms(
     if (index == 0 || is_mode_padded(index))
         return;
 
-    // Load fourier components of u x omega
+    // Load wavevector 
     const Wavevector k = get_wavevector(index);
-    FLUCS_COMPLEX product[3];
-    load_vector(index, dft_bits_global, product);
 
-    // Project
-    project_vector(k, k.squared_norm(), product);
+    // Load the five required products of velocity components.
+    const FLUCS_COMPLEX xx = dft_bits_global[0][index];
+    const FLUCS_COMPLEX yy = dft_bits_global[1][index];
+    const FLUCS_COMPLEX xy = dft_bits_global[2][index];
+    const FLUCS_COMPLEX xz = dft_bits_global[3][index];
+    const FLUCS_COMPLEX yz = dft_bits_global[4][index];
 
-    // Calculate nonlinear terms
+    // Construct momentum-flux divergence and project
+    FLUCS_COMPLEX flux[3] = {
+        k.x * xz + k.y * yz,
+        k.x * xx + k.y * xy + k.z * xz,
+        k.x * xy + k.y * yy + k.z * yz
+    };
+    project_vector(k, k.squared_norm(), flux);
+
+    // Multiply by the imaginary unit
     #pragma unroll
     for (int component = 0; component < NUMBER_OF_FIELDS; ++component)
-        explicit_terms[component] -= DFT_FULLSIZE_FACTOR * product[component];
+        explicit_terms[component] += DFT_FULLSIZE_FACTOR * FLUCS_COMPLEX(
+            -flux[component].imag(), flux[component].real()
+        );
 }
 
 // Reapply the velocity constraints after each timestep stage.

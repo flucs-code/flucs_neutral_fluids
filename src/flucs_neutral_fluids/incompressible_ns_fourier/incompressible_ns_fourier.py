@@ -32,8 +32,8 @@ class IncompressibleNSFourier(FourierSystem):
 
     # General setup
     number_of_fields = 3  # ordered as u = (u_z, u_x, u_y)
-    number_of_dft_derivatives = 6  # Velocity and vorticity
-    number_of_dft_bits = 3  # Velocity cross vorticity
+    number_of_dft_derivatives = 3  # Velocity
+    number_of_dft_bits = 5  # Momentum flux
 
     # System-specific kernels
     project_vector_field_kernel: KernelWrapper
@@ -53,22 +53,22 @@ class IncompressibleNSFourier(FourierSystem):
     }
 
     def register_kernels(self) -> None:
-        # Velocity and vorticity are transformed to real space together.
-        # The first index of dft_derivatives is
-        # 0: u_z
-        # 1: u_x
-        # 2: u_y
-        # 3: omega_z
-        # 4: omega_x
-        # 5: omega_y
-
-        # The nonlinear terms are the cross product (u x omega)
-        # 0: u_x * omega_y - u_y * omega_x
-        # 1: u_y * omega_z - u_z * omega_y
-        # 2: u_z * omega_x - u_x * omega_z
-
-        # The products are transformed back in [z, x, y] order and projected
-        # onto divergence-free modes by the CUDA timestep hook.
+        # Velocity is transformed to real space in [z, x, y] order.
+        # Nonlinear terms are of the form 
+        # 
+        #    - P( u dot grad u ) = - P div (u u^T) 
+        #                        = - P div (u u^T - u_z^2 I)
+        #                        = - P (ik (u u^T - u_z^2 I))
+        #
+        # The five required products are
+        #
+        # 0: T_xx = u_x^2 - u_z^2
+        # 1: T_yy = u_y^2 - u_z^2
+        # 2: T_xy = u_x * u_y
+        # 3: T_xz = u_x * u_z
+        # 4: T_yz = u_y * u_z
+        #
+        # The Fourier divergence of the momentum flux is then projected
 
         super().register_kernels()
 
