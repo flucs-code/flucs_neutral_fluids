@@ -1,13 +1,16 @@
 """
-Analytic regression tests for reduced rotating hydrodynamics.
+Regression tests for reduced rotating hydrodynamics.
 """
 
 import pathlib as pl
+import shutil
 
 import numpy as np
 import numpy.testing as npt
 import pytest
+from flucs.postprocessing import FlucsPostProcessing
 from flucs.testing import create_test_system
+from flucs.utilities.log_handler import FlucsLogHandler
 from netCDF4 import Dataset
 
 ################################################################################
@@ -259,3 +262,140 @@ def test_passive_advection(tmp_path, precision, tolerance, monkeypatch):
         check_fields(
             system.get_fields().get(), np.stack((phi, upar)), 100 * tolerance
         )
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("precision", ("single", "double"))
+def test_benavides_turbulence_regression(tmp_path, precision, tolerance):
+    """
+    Reproduce a short restart of the planar Benavides-Bustamante case.
+
+    The physical parameters match Fig. 1 of https://arxiv.org/abs/2605.03049
+    at a higher resolution (1024²), in single and double precision.
+    """
+
+    # Get input path
+    reference_dir = (
+        pl.Path(__file__).parent / "benavides_turbulence" / precision
+    )
+
+    # Set numerical tolerances
+    rtol = 100 * tolerance
+    atol = 100 * tolerance
+
+    # Copy the developed restart and run the reference input.
+    initial_restart = tmp_path / "restart.initial.nc"
+    shutil.copy2(reference_dir / initial_restart.name, initial_restart)
+
+    # Run the solver
+    with (
+        (tmp_path / "output.log").open("x", encoding="utf-8") as log_file,
+        FlucsLogHandler(log_file, keep_stdout=True),
+        create_test_system(reference_dir / "input.toml", tmp_path) as (
+            _,
+            solver,
+            _,
+        ),
+    ):
+        solver.run()
+
+    with (
+        Dataset(tmp_path / "restart.nc") as actual,
+        Dataset(reference_dir / "restart.final.nc") as expected,
+    ):
+        # Check the simulation ended as expected
+        for name in ("current_time", "current_dt"):
+            npt.assert_array_equal(actual[name][...], expected[name][...])
+
+        # Read the complex Fourier coefficients of phi from the restart files.
+        actual_phi = np.array(
+            np.ma.filled(actual["fields_real"][0], np.nan), dtype=np.complex128
+        )
+        actual_phi += 1j * np.ma.filled(actual["fields_imag"][0], np.nan)
+        expected_phi = np.array(
+            np.ma.filled(expected["fields_real"][0], np.nan),
+            dtype=np.complex128,
+        )
+        expected_phi += 1j * np.ma.filled(expected["fields_imag"][0], np.nan)
+        assert actual_phi.shape == expected_phi.shape
+
+        # Check relative error
+        relative_error = np.linalg.norm(
+            actual_phi - expected_phi
+        ) / np.linalg.norm(expected_phi)
+        assert relative_error < rtol, (
+            f"phi: relative field error {relative_error:.3e}"
+        )
+
+    # Finite differences amplify invariant roundoff by 1/dt.
+    with Dataset(reference_dir / "output.0d.nc") as reference:
+        invariants = reference["0/invariants"]
+        derivative_scales = {
+            rate: np.max(np.abs(invariants[invariant][:]))
+            for rate, invariant in (("dWdt", "W"), ("dZ_perpdt", "Z_perp"))
+        }
+
+    # Compare diagnostics at matching times, including the radial coordinates.
+    for filename in ("output.0d.nc", "output.1d.nc", "output.fluxes.nc"):
+        # Get output variables
+        variables = FlucsPostProcessing.get_netcdf_variables(
+            reference_dir / filename, ignore=("time", "dt", "input_file")
+        )
+        with (
+            Dataset(tmp_path / filename) as actual,
+            Dataset(reference_dir / filename) as expected,
+        ):
+            # Only a single output group is expected
+            actual_output = actual.groups["0"]
+            expected_output = expected.groups["0"]
+
+            # Check that both the time and timestep arrays match exactly.
+            for name in ("time", "dt"):
+                npt.assert_array_equal(
+                    actual_output[name][:], expected_output[name][:]
+                )
+
+            dt = np.min(expected_output["dt"][:])
+            for path in variables:
+                variable = expected_output[path]
+                expected_values = np.ma.filled(variable[:], np.nan)
+                actual_values = np.ma.filled(actual_output[path][:], np.nan)
+                if variable.dimensions == (variable.name,):
+                    npt.assert_array_equal(
+                        actual_values, expected_values, err_msg=path
+                    )
+                    continue
+
+                # Check the diagnostic values against the expected values.
+                diagnostic_atol = atol
+                rate = variable.name.removesuffix("_error")
+
+                if rate in derivative_scales:
+                    # The initial sample has no finite-difference estimate.
+                    assert np.all(np.isnan(actual_values[0])), path
+                    assert np.all(np.isnan(expected_values[0])), path
+
+                    # Need to scale finite-difference diagnostics by timestep
+                    actual_values = actual_values[1:]
+                    expected_values = expected_values[1:]
+                    diagnostic_atol *= derivative_scales[rate] / dt
+
+                # Cumulative enstrophy transfer can cancel at the scale of
+                # the peak flux. Allow a few rounding units at that scale.
+                if path == "fluxes/kperp_fluxes/dZ_perpdt_nonlinear":
+                    peak_flux = np.max(np.abs(expected_values))
+                    diagnostic_atol += 4 * tolerance * peak_flux
+
+                npt.assert_allclose(
+                    actual_values,
+                    expected_values,
+                    rtol=rtol,
+                    atol=diagnostic_atol,
+                    equal_nan=False,
+                    err_msg=path,
+                )
+
+    # Match the time, step count and timestep in the text output.
+    actual_time = np.loadtxt(tmp_path / "output.time.txt", skiprows=1)
+    expected_time = np.loadtxt(reference_dir / "output.time.txt", skiprows=1)
+    npt.assert_array_equal(actual_time[:, :3], expected_time[:, :3])
