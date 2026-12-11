@@ -243,7 +243,7 @@ __device__ void add_forcing_explicit(
 
     // Transform back to the usual fields and construct forcing
     constexpr FLUCS_FLOAT inverse_sqrt_two = 0.7071067811865475244;
-    
+
     explicit_terms[0] -= (inverse_sqrt_two / kperp) * (force_plus + force_minus);
     if constexpr (NUMBER_OF_FIELDS == 2)
         explicit_terms[1] -= inverse_sqrt_two * (force_minus - force_plus);
@@ -251,36 +251,45 @@ __device__ void add_forcing_explicit(
 #endif // FORCING_METHOD_HELICAL_CONTROL
 
 ////////////////////////////////////////////////////////////////////////////////
-// Scalar, spectral, and cumulative diagnostic contributions
+// Diagnostics
 ////////////////////////////////////////////////////////////////////////////////
 
 enum Invariant { Energy, EnergyPhi, EnergyUpar, Helicity, Enstrophy };
 
-// Compute one mode's contribution to the selected invariant.
+// Compute the contribution of one mode to the selected invariant.
 template<Invariant invariant>
 struct Invariant_Functor {
     const FLUCS_COMPLEX (* __restrict__ fields_global)[HALFSIZE];
 
     __device__ __forceinline__ FLUCS_FLOAT operator()(const size_t index) const {
+
+        // Wavenumbers
         const Wavevector k = get_wavevector(index);
         const FLUCS_FLOAT kperp_squared = k.perpendicular_squared();
+
+        // Fields
         const FLUCS_COMPLEX phi = fields_global[0][index];
         const FLUCS_COMPLEX upar = NUMBER_OF_FIELDS == 2
             ? fields_global[1][index] : FLUCS_COMPLEX(0);
 
+        // Helicity and enstrophy
         if constexpr (invariant == Helicity)
             return -2 * kperp_squared * real_inner_product(upar, phi);
         if constexpr (invariant == Enstrophy)
             return (FLUCS_FLOAT)0.5 * kperp_squared * kperp_squared
                 * real_inner_product(phi, phi);
 
+        // Contributions to the energy from phi and upar
         const FLUCS_FLOAT Wphi = (FLUCS_FLOAT)0.5 * kperp_squared
             * real_inner_product(phi, phi);
         const FLUCS_FLOAT Wupar = (FLUCS_FLOAT)0.5 * real_inner_product(upar, upar);
+
+        // Return the requested contribution
         if constexpr (invariant == EnergyPhi)
             return Wphi;
         if constexpr (invariant == EnergyUpar)
             return Wupar;
+
         return Wphi + Wupar;
     }
 };
@@ -291,11 +300,17 @@ struct EnergyExchange_Functor {
 
     __device__ __forceinline__ FLUCS_FLOAT operator()(const size_t index) const {
         if constexpr (NUMBER_OF_FIELDS == 2) {
+
+            // Wavenumbers
             const Wavevector k = get_wavevector(index);
-            const FLUCS_COMPLEX d_z_phi = FLUCS_COMPLEX(0, k.z)
+
+            // Parallel derivative of phi
+            const FLUCS_COMPLEX dphi_dz = FLUCS_COMPLEX(0, k.z)
                 * fields_global[0][index];
+
+            // Exchange term
             return INVERSE_ROSSBY * real_inner_product(
-                fields_global[1][index], d_z_phi
+                fields_global[1][index], dphi_dz
             );
         }
         return 0;
@@ -308,7 +323,11 @@ struct EnstrophyLinearRate_Functor {
     const FLUCS_COMPLEX (* __restrict__ fields_global)[HALFSIZE];
 
     __device__ __forceinline__ FLUCS_FLOAT operator()(const size_t index) const {
+
+        // Wavevector
         const Wavevector k = get_wavevector(index);
+
+        // Exchange term
         return k.perpendicular_squared() * EnergyExchange_Functor{fields_global}(index);
     }
 };
@@ -349,8 +368,12 @@ struct ExplicitRate_Functor {
     const long long step;
 
     __device__ __forceinline__ FLUCS_FLOAT operator()(const size_t index) const {
+
+        // Wavenumbers
         const Wavevector k = get_wavevector(index);
         const FLUCS_FLOAT kperp_squared = k.perpendicular_squared();
+
+        // Check padding
         if (kperp_squared == 0 || is_mode_padded(index))
             return 0;
 
@@ -368,15 +391,18 @@ struct ExplicitRate_Functor {
 #endif
         }
 
-        // Change the sign of the terms to compute the physical rates.
+        // Get fields
         const FLUCS_COMPLEX phi = fields_global[0][index];
         const FLUCS_COMPLEX upar = NUMBER_OF_FIELDS == 2
             ? fields_global[1][index] : FLUCS_COMPLEX(0);
+
+        // Compute the rate of change of the invariant
         const FLUCS_COMPLEX upar_term = NUMBER_OF_FIELDS == 2
             ? terms[1] : FLUCS_COMPLEX(0);
         const FLUCS_FLOAT phi_rate = -kperp_squared
             * real_inner_product(phi, terms[0]);
 
+        // Return the requested contribution
         if constexpr (invariant == Energy)
             return phi_rate - real_inner_product(upar, upar_term);
         if constexpr (invariant == Helicity)
