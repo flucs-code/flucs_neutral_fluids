@@ -266,18 +266,25 @@ def test_passive_advection(tmp_path, precision, tolerance, monkeypatch):
 
 @pytest.mark.gpu
 @pytest.mark.parametrize("precision", ("single", "double"))
-def test_benavides_turbulence_regression(tmp_path, precision, tolerance):
+@pytest.mark.parametrize(
+    ("case_name", "field_names"),
+    (
+        ("benavides_turbulence", ("phi",)),
+        ("rotating_helical_turbulence", ("phi", "upar")),
+    ),
+)
+def test_turbulence_regression(
+    tmp_path, precision, tolerance, case_name, field_names
+):
     """
-    Reproduce a short restart of the planar Benavides-Bustamante case.
+    Reproduce short restarts of planar and rotating RRHD turbulence.
 
-    The physical parameters match Fig. 1 of https://arxiv.org/abs/2605.03049
-    at a higher resolution (1024²), in single and double precision.
+    The planar case uses the physical parameters from Fig. 1 of
+    https://arxiv.org/abs/2605.03049 at 1024**2 instead of 512**2.
     """
 
     # Get input path
-    reference_dir = (
-        pl.Path(__file__).parent / "benavides_turbulence" / precision
-    )
+    reference_dir = pl.Path(__file__).parent / case_name / precision
 
     # Set numerical tolerances
     rtol = 100 * tolerance
@@ -307,32 +314,43 @@ def test_benavides_turbulence_regression(tmp_path, precision, tolerance):
         for name in ("current_time", "current_dt"):
             npt.assert_array_equal(actual[name][...], expected[name][...])
 
-        # Read the complex Fourier coefficients of phi from the restart files.
-        actual_phi = np.array(
-            np.ma.filled(actual["fields_real"][0], np.nan), dtype=np.complex128
-        )
-        actual_phi += 1j * np.ma.filled(actual["fields_imag"][0], np.nan)
-        expected_phi = np.array(
-            np.ma.filled(expected["fields_real"][0], np.nan),
-            dtype=np.complex128,
-        )
-        expected_phi += 1j * np.ma.filled(expected["fields_imag"][0], np.nan)
-        assert actual_phi.shape == expected_phi.shape
+        # Check each field component.
+        for index, field_name in enumerate(field_names):
+            actual_field = np.array(
+                np.ma.filled(actual["fields_real"][index], np.nan),
+                dtype=np.complex128,
+            )
+            actual_field += 1j * np.ma.filled(
+                actual["fields_imag"][index], np.nan
+            )
+            expected_field = np.array(
+                np.ma.filled(expected["fields_real"][index], np.nan),
+                dtype=np.complex128,
+            )
+            expected_field += 1j * np.ma.filled(
+                expected["fields_imag"][index], np.nan
+            )
+            assert actual_field.shape == expected_field.shape
 
-        # Check relative error
-        relative_error = np.linalg.norm(
-            actual_phi - expected_phi
-        ) / np.linalg.norm(expected_phi)
-        assert relative_error < rtol, (
-            f"phi: relative field error {relative_error:.3e}"
-        )
+            # Check relative error.
+            relative_error = np.linalg.norm(
+                actual_field - expected_field
+            ) / np.linalg.norm(expected_field)
+            assert relative_error < rtol, (
+                f"{field_name}: relative field error {relative_error:.3e}"
+            )
 
     # Finite differences amplify invariant roundoff by 1/dt.
     with Dataset(reference_dir / "output.0d.nc") as reference:
         invariants = reference["0/invariants"]
         derivative_scales = {
             rate: np.max(np.abs(invariants[invariant][:]))
-            for rate, invariant in (("dWdt", "W"), ("dZ_perpdt", "Z_perp"))
+            for rate, invariant in (
+                ("dWdt", "W"),
+                ("dHdt", "H"),
+                ("dZ_perpdt", "Z_perp"),
+            )
+            if invariant in invariants.variables
         }
 
     # Compare diagnostics at matching times, including the radial coordinates.
@@ -382,7 +400,7 @@ def test_benavides_turbulence_regression(tmp_path, precision, tolerance):
 
                 # Cumulative enstrophy transfer can cancel at the scale of
                 # the peak flux. Allow a few rounding units at that scale.
-                if path == "fluxes/kperp_fluxes/dZ_perpdt_nonlinear":
+                if path.endswith("/dZ_perpdt_nonlinear"):
                     peak_flux = np.max(np.abs(expected_values))
                     diagnostic_atol += 4 * tolerance * peak_flux
 
