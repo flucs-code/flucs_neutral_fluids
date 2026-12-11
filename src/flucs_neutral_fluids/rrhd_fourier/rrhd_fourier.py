@@ -165,12 +165,13 @@ class RRHDFourier(FourierSystem):
                 "The grid does not retain the modes needed for taylor_green_2d."
             )
 
-        # phi = amplitude * sin(2 pi x / Lx) * sin(2 pi y / Ly).
         # Only the positive ky modes are stored.
         amplitude = self.input["init.amplitude"]
         self.fields_initial = np.zeros(
             (self.number_of_fields, *self.half_tuple), dtype=self.complex
         )
+
+        # phi = amplitude * sin(2 pi x / Lx) * sin(2 pi y / Ly).
         self.fields_initial[0, 0, 1, 1] = -0.25 * amplitude
         self.fields_initial[0, 0, -1, 1] = 0.25 * amplitude
 
@@ -178,6 +179,8 @@ class RRHDFourier(FourierSystem):
         """
         Set an inertial wave with the requested helicity sign.
         """
+
+        # Check that the input is valid for an inertial wave.
         mode = self.input["init.wavevector"]
         if (
             len(mode) != 3
@@ -204,16 +207,19 @@ class RRHDFourier(FourierSystem):
                 "init.wavevector is outside the solved Fourier grid."
             )
 
+        # Check that the sign is bounded
         helicity_sign = self.input["init.helicity_sign"]
         if helicity_sign not in (-1, 1):
             raise InvalidFlucsInputFileError("init.helicity_sign must be ±1.")
 
-        # phi = amplitude * cos(k dot x), upar = -sign * kperp * phi.
+        # Initialise fields
         kperp = np.hypot(self.kx[ikx], self.ky[iky])
         coefficient = 0.5 * self.input["init.amplitude"]
         self.fields_initial = np.zeros(
             (self.number_of_fields, *self.half_tuple), dtype=self.complex
         )
+
+        # phi = amplitude * cos(k dot x), upar = -sign * kperp * phi.
         self.fields_initial[0, ikz, ikx, iky] = coefficient
         self.fields_initial[1, ikz, ikx, iky] = (
             -helicity_sign * kperp * coefficient
@@ -231,10 +237,16 @@ class RRHDFourier(FourierSystem):
 
     def setup_cuda_definitions(self) -> None:
         super().setup_cuda_definitions()
+
+        # Reynolds number is the same for all perpendicular components
         self.module_options.define_float(
             "INVERSE_REYNOLDS", self.inverse_reynolds
         )
+
+        # Rossby number is a constant due to alignment along z
         self.module_options.define_float("INVERSE_ROSSBY", self.inverse_rossby)
+
+        # Define such that the solver knows to use this systems hook
         self.module_options.define_flag("COMPLETE_TIMESTEP_STAGE")
 
     def compute_nonlinear_terms(
@@ -253,30 +265,47 @@ class RRHDFourier(FourierSystem):
 
     def compute_linear_matrix_reference(self) -> np.ndarray:
         """
-        Compute the left-hand-side linear operator in [phi, upar] order.
+        Compute the linear matrix 
+
+        For k_perp > 0,  the two-field matrix is
+
+            L = [   k_perp^2 / Re       i k_z      / (Ro k_perp^2) ]
+                [ i k_z      / Ro         k_perp^2 / Re            ]
+
+        The diagonal is perpendicular viscous damping. The off-diagonal terms 
+        couple phi and upar through rotation. The phi equation includes the 
+        inverse perpendicular Laplacian.
+
+        At k_perp = 0, the matrix is zero and the fields are held at zero.
         """
+
+        # Construct wavenumbers
         kz, kx, ky = self.get_broadcast_wavenumbers()
-        kperp_squared = kx**2 + ky**2
+        kperp2 = kx**2 + ky**2
+
         matrix = np.zeros(
             (self.number_of_fields, self.number_of_fields, *self.half_tuple),
             dtype=self.complex,
         )
 
-        # Viscosity acts equally on each field.
-        matrix[0, 0] = self.inverse_reynolds * kperp_squared
+        # Perpendicular viscosity in phi component
+        matrix[0, 0] = self.inverse_reynolds * kperp2
+
         if self.number_of_fields == 2:
+
+            # Also add perpendicular viscosity to upar component
             matrix[1, 1] = matrix[0, 0]
 
             # Rotation couples the fields. Invert the perpendicular Laplacian
             # in the phi equation only on modes with perpendicular structure.
             matrix[1, 0] = np.where(
-                kperp_squared > 0, 1j * kz * self.inverse_rossby, 0.0
+                kperp2 > 0, 1j * kz * self.inverse_rossby, 0.0
             )
             np.divide(
                 matrix[1, 0],
-                kperp_squared,
+                kperp2,
                 out=matrix[0, 1],
-                where=kperp_squared > 0,
+                where=kperp2 > 0,
             )
 
         return matrix

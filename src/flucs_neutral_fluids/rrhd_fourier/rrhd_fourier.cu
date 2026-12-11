@@ -37,17 +37,21 @@ __device__ void get_linear_matrix(
     const long long current_step,
     FLUCS_COMPLEX matrix[NUMBER_OF_FIELDS][NUMBER_OF_FIELDS]
 ) {
+    // Wavenumbers
     const Wavevector k = get_wavevector(index);
     const FLUCS_FLOAT kperp_squared = k.perpendicular_squared();
 
-    // Perpendicular viscosity acts equally on each field.
+    // Perpendicular viscosity in phi component
     matrix[0][0] = INVERSE_REYNOLDS * kperp_squared;
+
     if constexpr (NUMBER_OF_FIELDS == 2) {
+        // Also add perpendicular viscosity to upar component
         matrix[1][1] = matrix[0][0];
 
         // Rotation couples phi and upar. The phi equation includes the
         // inverse perpendicular Laplacian. Freeze the kperp = 0 modes.
         const FLUCS_FLOAT rotation = kperp_squared > 0 ? INVERSE_ROSSBY * k.z : 0;
+
         matrix[0][1] = kperp_squared > 0
             ? FLUCS_COMPLEX(0, rotation / kperp_squared) : FLUCS_COMPLEX(0);
         matrix[1][0] = FLUCS_COMPLEX(0, rotation);
@@ -65,12 +69,16 @@ __global__ void find_derivatives(
     if (index >= HALFSIZE)
         return;
 
-    // Only transform solved modes.
+    // Wavenumbers
     const bool padded = is_mode_padded(index);
     const Wavevector k = get_wavevector(index);
+
+    // Transform phi into velocities
     const FLUCS_COMPLEX phi = padded ? FLUCS_COMPLEX(0) : fields_global[0][index];
     derivatives_global[0][index] = FLUCS_COMPLEX(0, -k.y) * phi;
     derivatives_global[1][index] = FLUCS_COMPLEX(0, k.x) * phi;
+
+    // Copy upar if present
     if constexpr (NUMBER_OF_FIELDS == 2)
         derivatives_global[2][index] = padded
             ? FLUCS_COMPLEX(0) : fields_global[1][index];
@@ -82,6 +90,7 @@ __global__ void find_nonlinear_bits(
     FLUCS_FLOAT products_global[NUMBER_OF_DFT_BITS][FULLSIZE],
     const bool calculate_cfl, FLUCS_FLOAT* cfl_rate_global
 ) {
+    // Indices
     const size_t index = blockDim.x * blockIdx.x + threadIdx.x;
     const bool in_bounds = index < FULLSIZE;
 
@@ -106,13 +115,14 @@ __global__ void find_nonlinear_bits(
 
     products_global[0][index] = u_x * u_x - u_y * u_y;
     products_global[1][index] = u_x * u_y;
+
     if constexpr (NUMBER_OF_FIELDS == 2) {
         products_global[2][index] = u_x * upar;
         products_global[3][index] = u_y * upar;
     }
 }
 
-// Add the nonlinear terms in the solver's left-hand-side convention.
+// Add the nonlinear terms to the explicit rhs
 __device__ void add_nonlinear_terms(
     const size_t index, const FLUCS_FLOAT dt, const double current_time,
     const long long current_step,
@@ -124,19 +134,21 @@ __device__ void add_nonlinear_terms(
     if (kperp_squared == 0 || is_mode_padded(index))
         return;
 
-    // Take the curl of the momentum-flux divergence and invert the
-    // perpendicular Laplacian. Normalise the forward transforms once.
-    const FLUCS_COMPLEX xx_minus_yy = dft_bits_global[0][index];
-    const FLUCS_COMPLEX xy = dft_bits_global[1][index];
+    // Extract nonlinear products
+    const FLUCS_COMPLEX ux_ux_minus_uy_uy = dft_bits_global[0][index];
+    const FLUCS_COMPLEX ux_uy = dft_bits_global[1][index];
+
+    // Compute the nonlinear terms
     explicit_terms[0] += (DFT_FULLSIZE_FACTOR / kperp_squared)
-        * ((k.x * k.x - k.y * k.y) * xy - k.x * k.y * xx_minus_yy);
+        * ((k.x * k.x - k.y * k.y) * ux_uy - k.x * k.y * ux_ux_minus_uy_uy);
 
     // Take the horizontal divergence of the parallel velocity flux.
     if constexpr (NUMBER_OF_FIELDS == 2) {
-        const FLUCS_COMPLEX xpar = dft_bits_global[2][index];
-        const FLUCS_COMPLEX ypar = dft_bits_global[3][index];
+        const FLUCS_COMPLEX ux_upar = dft_bits_global[2][index];
+        const FLUCS_COMPLEX uy_upar = dft_bits_global[3][index];
+        
         explicit_terms[1] += FLUCS_COMPLEX(0, DFT_FULLSIZE_FACTOR)
-            * (k.x * xpar + k.y * ypar);
+            * (k.x * ux_upar + k.y * uy_upar);
     }
 }
 
@@ -155,16 +167,16 @@ __device__ void complete_timestep_stage(
 } // extern "C"
 
 ////////////////////////////////////////////////////////////////////////////////
-// Forcing
+// Model helper functions
 ////////////////////////////////////////////////////////////////////////////////
 
 // Project [phi, upar] onto polarisations with energy |a_plus/minus|^2 / 2.
-__device__ __forceinline__ void get_u_eigs(
+__device__ __forceinline__ void get_u_eigenfunctions(
     const FLUCS_FLOAT kperp, const FLUCS_COMPLEX phi, const FLUCS_COMPLEX upar,
     FLUCS_COMPLEX& a_plus, FLUCS_COMPLEX& a_minus
 ) {
     constexpr FLUCS_FLOAT inverse_sqrt_two = 0.7071067811865475244;
-    a_plus = inverse_sqrt_two * (kperp * phi - upar);
+    a_plus  = inverse_sqrt_two * (kperp * phi - upar);
     a_minus = inverse_sqrt_two * (kperp * phi + upar);
 }
 
@@ -173,6 +185,10 @@ __device__ __forceinline__ FLUCS_FLOAT real_inner_product(
 ) {
     return a.real() * b.real() + a.imag() * b.imag();
 }
+
+////////////////////////////////////////////////////////////////////////////////
+// Forcing
+////////////////////////////////////////////////////////////////////////////////
 
 #ifdef FORCING_METHOD_HELICAL_CONTROL
 __device__ void add_forcing_explicit(
@@ -190,7 +206,9 @@ __device__ void add_forcing_explicit(
 
     // Resolve the fields into positive and negative helicity branches.
     FLUCS_COMPLEX a_plus, a_minus;
-    get_u_eigs(kperp, fields_forcing[0], fields_forcing[1], a_plus, a_minus);
+    get_u_eigenfunctions(
+        kperp, fields_forcing[0], fields_forcing[1], a_plus, a_minus
+    );
 
     // Skip modes where a driven branch has negligible amplitude.
     const FLUCS_FLOAT plus_squared = real_inner_product(a_plus, a_plus);
