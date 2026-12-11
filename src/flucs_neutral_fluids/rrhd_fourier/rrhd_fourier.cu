@@ -170,14 +170,23 @@ __device__ void complete_timestep_stage(
 // Model helper functions
 ////////////////////////////////////////////////////////////////////////////////
 
-// Project [phi, upar] onto polarisations with energy |a_plus/minus|^2 / 2.
-__device__ __forceinline__ void get_u_eigenfunctions(
-    const FLUCS_FLOAT kperp, const FLUCS_COMPLEX phi, const FLUCS_COMPLEX upar,
-    FLUCS_COMPLEX& a_plus, FLUCS_COMPLEX& a_minus
+// Project [phi, upar] onto polarisations with energy |u_plus/minus|^2 / 2.
+__device__ __forceinline__
+void get_upm_from_fields(
+    const FLUCS_FLOAT kperp,
+    const FLUCS_COMPLEX fields[NUMBER_OF_FIELDS],
+    FLUCS_COMPLEX& u_plus,
+    FLUCS_COMPLEX& u_minus
 ) {
+    // Fields at this mode, with zero upar in the one-field system.
+    const FLUCS_COMPLEX phi = fields[0];
+    const FLUCS_COMPLEX upar = NUMBER_OF_FIELDS == 2
+        ? fields[1] : FLUCS_COMPLEX(0);
+
+    // Construct the two polarisations.
     constexpr FLUCS_FLOAT inverse_sqrt_two = 0.7071067811865475244;
-    a_plus  = inverse_sqrt_two * (kperp * phi - upar);
-    a_minus = inverse_sqrt_two * (kperp * phi + upar);
+    u_plus  = inverse_sqrt_two * (kperp * phi - upar);
+    u_minus = inverse_sqrt_two * (kperp * phi + upar);
 }
 
 __device__ __forceinline__ FLUCS_FLOAT real_inner_product(
@@ -197,44 +206,47 @@ __device__ void add_forcing_explicit(
     const FLUCS_COMPLEX fields_forcing[NUMBER_OF_FIELDS],
     FLUCS_COMPLEX explicit_terms[NUMBER_OF_FIELDS]
 ) {
-    // Only force modes in the selected anisotropic band.
+    // Only force modes within the specified range.
     if (!forcing_range_mask(index))
         return;
 
+    // Wavenumbers
     const Wavevector k = get_wavevector(index);
     const FLUCS_FLOAT kperp = flucs_sqrt(k.perpendicular_squared());
 
-    // Resolve the fields into positive and negative helicity branches.
-    FLUCS_COMPLEX a_plus, a_minus;
-    get_u_eigenfunctions(
-        kperp, fields_forcing[0], fields_forcing[1], a_plus, a_minus
-    );
+    // Decompose into helicity branches
+    FLUCS_COMPLEX u_plus, u_minus;
+    get_upm_from_fields(kperp, fields_forcing, u_plus, u_minus);
 
-    // Skip modes where a driven branch has negligible amplitude.
-    const FLUCS_FLOAT plus_squared = real_inner_product(a_plus, a_plus);
-    const FLUCS_FLOAT minus_squared = real_inner_product(a_minus, a_minus);
+    // Set floor on forced modes
+    const FLUCS_FLOAT plus_squared = real_inner_product(u_plus, u_plus);
+    const FLUCS_FLOAT minus_squared = real_inner_product(u_minus, u_minus);
+
     const FLUCS_FLOAT minimum_squared = (FLUCS_FLOAT)1e-30;
     if ((FORCING_EPSILON_PLUS > 0 && plus_squared < minimum_squared)
         || (FORCING_EPSILON_MINUS > 0 && minus_squared < minimum_squared))
         return;
 
-    // A gain of P / |a|^2 supplies power P to that branch.
+    // Define forcing rates
     const FLUCS_FLOAT plus_rate = FORCING_EPSILON_PLUS > 0
         ? FORCING_EPSILON_PLUS / plus_squared : 0;
     const FLUCS_FLOAT minus_rate = FORCING_EPSILON_MINUS > 0
         ? FORCING_EPSILON_MINUS / minus_squared : 0;
 
-    // Limit both gains equally to preserve their modal injection imbalance.
+    // Add a limiter to prevent forcing overshooting
     const FLUCS_FLOAT max_rate = plus_rate > minus_rate ? plus_rate : minus_rate;
     const FLUCS_FLOAT ratio = current_dt * max_rate / ((FLUCS_FLOAT)0.2);
     const FLUCS_FLOAT limiter = FLOAT_ONE / (FLOAT_ONE + ratio * ratio);
-    const FLUCS_COMPLEX force_plus = (limiter * plus_rate) * a_plus;
-    const FLUCS_COMPLEX force_minus = (limiter * minus_rate) * a_minus;
+    
+    const FLUCS_COMPLEX force_plus = (limiter * plus_rate) * u_plus;
+    const FLUCS_COMPLEX force_minus = (limiter * minus_rate) * u_minus;
 
-    // Transform back to [phi, upar] and subtract the physical forcing.
+    // Transform back to the usual fields and construct forcing
     constexpr FLUCS_FLOAT inverse_sqrt_two = 0.7071067811865475244;
+    
     explicit_terms[0] -= (inverse_sqrt_two / kperp) * (force_plus + force_minus);
-    explicit_terms[1] -= inverse_sqrt_two * (force_minus - force_plus);
+    if constexpr (NUMBER_OF_FIELDS == 2)
+        explicit_terms[1] -= inverse_sqrt_two * (force_minus - force_plus);
 }
 #endif // FORCING_METHOD_HELICAL_CONTROL
 

@@ -127,9 +127,12 @@ class RRHDFourier(FourierSystem):
             self.number_of_dft_derivatives = 2
             self.number_of_dft_bits = 2
 
-            if self.input["forcing.method"] == "helical_control":
+            if (
+                self.input["forcing.method"] == "helical_control"
+                and self.input["forcing.injection_imbalance"] != 0.0
+            ):
                 raise InvalidFlucsInputFileError(
-                    "helical_control requires the two-field RRHD system."
+                    "helical_control requires injection_imbalance = 0 in 2D."
                 )
 
     def _set_initial_conditions(self) -> None:
