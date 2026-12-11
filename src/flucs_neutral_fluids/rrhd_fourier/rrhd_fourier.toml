@@ -1,0 +1,27 @@
+[dimensions]
+Lx = 6.283185307179586
+Ly = 6.283185307179586
+Lz = 6.283185307179586
+
+[parameters]
+reynolds_number = 1000.0
+rossby_number = inf  # Positive infinity disables rotation
+
+[init]
+method = "gaussian"
+
+# Analytic methods: inertial_wave and taylor_green_2d.
+wavevector = [1, 1, 1]
+helicity_sign = 1
+
+[forcing]
+method = ""
+
+# helical_control uses range_kperp and range_kz
+energy_injection_rate = 0.1
+injection_imbalance = 0.0  # Signed difference of branch powers divided by total
+
+[output.fluxes]
+save_steps = -1
+diags = []
+type = "netcdf4"
