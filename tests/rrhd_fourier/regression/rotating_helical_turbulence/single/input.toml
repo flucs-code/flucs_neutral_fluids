@@ -1,0 +1,58 @@
+[setup]
+solver = "FourierSolver"
+system = "RRHDFourier"
+precision = "single"
+
+[dimensions]
+nx = 128
+ny = 128
+nz = 128
+Lz = 25.132741228718345
+
+[parameters]
+reynolds_number = 180.0
+rossby_number = 0.35
+
+[dealiasing]
+method = "phase-shift"
+truncation = "polyhedral"
+
+[timestepping]
+method = "ssprk3e"
+precompute_linear_matrix = true
+
+[time]
+max_cfl = 0.4
+dt_method = "discrete"
+dt_max = 0.0029296875
+tfinal = 0.375
+
+[restart]
+restart_from = "restart.initial.nc"
+reset_time = true
+
+[forcing]
+method = "helical_control"
+energy_injection_rate = 0.16
+injection_imbalance = 0.2
+range_kperp = [2.5, 3.5]
+range_kz = [0.12, 0.38]
+
+[hyperdissipation]
+kz = 0.004
+kz_power = 4
+
+[output.time]
+save_steps = 16
+
+[output.0d]
+save_steps = 16
+diags = [{name = "invariants", options = {invariants = ["energy", "helicity", "enstrophy"], save_components = true}}]
+
+[output.1d]
+save_steps = 16
+diags = [{name = "invariants_1d", options = {invariants = ["energy", "helicity", "enstrophy"], spectra = ["kperp", "kz"]}}]
+
+[output.fluxes]
+save_steps = 16
+diags = [{name = "fluxes", options = {invariants = ["energy", "helicity", "enstrophy"], fluxes = ["kperp", "kz"]}}]

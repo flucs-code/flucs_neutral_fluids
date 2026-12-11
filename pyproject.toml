@@ -10,6 +10,14 @@ requires-python = ">=3.10"
 dependencies = ["flucs"]
 dynamic = ["version"]
 
+[dependency-groups]
+lint = [
+    "ruff",
+]
+
+[tool.ruff]
+line-length = 80
+
 [build-system]
 requires = ["setuptools", "setuptools_scm"]
 build-backend = "setuptools.build_meta"
@@ -20,3 +28,23 @@ where = ["src"]
 [tool.setuptools_scm]
 write_to = "src/flucs_neutral_fluids/_version.py"   # create at build/install time
 fallback_version = "0.0"
+
+[project.entry-points."flucs.systems"]
+IncompressibleNSFourier = "flucs_neutral_fluids.incompressible_ns_fourier.incompressible_ns_fourier:IncompressibleNSFourier"
+RRHDFourier = "flucs_neutral_fluids.rrhd_fourier.rrhd_fourier:RRHDFourier"
+
+[tool.ruff.lint]
+select = [
+  "F",    # pyflakes / flake8
+  "E",    # pycodestyle error
+  "W",    # pycodestyle warning
+  "I",    # isort (import sorting)
+  "N",    # pep8-naming
+  "UP",   # pyupgrade (modernisation)
+  "FURB", # refurb (modernisation)
+  "RUF",  # Ruff-specific
+]
+exclude = [
+  "**/_version.py", # Auto-generated file
+]
+ignore = ["N806"]

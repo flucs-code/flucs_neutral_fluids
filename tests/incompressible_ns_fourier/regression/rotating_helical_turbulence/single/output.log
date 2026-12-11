@@ -1,0 +1,46 @@
+
+****************************************************************
+
+             ██████  ████
+            ███░░███░░███
+           ░███ ░░░  ░███  █████ ████  ██████   █████
+          ███████    ░███ ░░███ ░███  ███░░███ ███░░
+         ░░░███░     ░███  ░███ ░███ ░███ ░░░ ░░█████
+           ░███      ░███  ░███ ░███ ░███  ███ ░░░░███
+           █████     █████ ░░████████░░██████  ██████
+          ░░░░░     ░░░░░   ░░░░░░░░  ░░░░░░  ░░░░░░
+
+****************************************************************
+
+2026-12-10 15:41:24
+Version: 0.1.dev572+g879f8a28d
+
+System: IncompressibleNSFourier
+Solver: FourierSolver
+Precision: single
+Dealiasing method: phase-shift (polyhedral, standard) 
+Effective solved grid: (nz, nx, ny) = (121, 121, 121)
+Timestepping method: Isherwood-Grant-Gottlieb eSSPRK+(3,3) (discrete)
+Restart file: /localdisk/tadkins/ns-reference-fixtures.U7xNKc/regression/rotating_helical_turbulence/single/restart.initial.nc
+cuFFT wrapper: flucs
+netCDF output group: 0
+Forcing method: helical_control
+[IncompressibleNSFourierHelicalForcing] Forcing applied on a total of 18 modes.
+[FourierSSPRK3ETimestepper] Linear matrices will be precomputed.
+/home/tadkins/source/flucs/src/flucs/solvers/fourier/timesteppers/ssprk3e.cuh(165): warning #177-D: variable "one_third_dt" was declared but never referenced
+      const FLUCS_FLOAT one_third_dt = one_over_three * dt;
+                        ^
+
+Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
+
+Initial condition reality error: 2.772e-06
+Total number of solved modes: 1164955 / 2097152 (55.55%)
+Linear rates:          (growth, damping, frequency) = (-0.000e+00, 1.536e+01, 2.000e-01)
+Linear rates: dt_max * (growth, damping, frequency) = (-0.000e+00, 3.001e-02, 3.906e-04)
+Linear error:          (absolute, relative, eigval) = (1.831e-04, 7.121e-03, 2.980e-07)
+(0) NVIDIA GeForce RTX 4060: 1.152 / 7.602 GB (15.16%)
+
+Starting at time 0.000e+00, dt 1.953e-03
+Finished at time 5.000e-01, dt 1.953e-03
+flucs given in 4 seconds (256 steps).
+

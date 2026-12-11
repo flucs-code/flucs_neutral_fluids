@@ -1,0 +1,51 @@
+[setup]
+solver = "FourierSolver"
+system = "IncompressibleNSFourier"
+
+[dimensions]
+nx = 128
+ny = 128
+nz = 128
+
+[parameters]
+reynolds_number = 350.0
+rossby_number = 5.0
+
+[dealiasing]
+method = "phase-shift"
+truncation = "polyhedral"
+
+[timestepping]
+method = "ssprk3e"
+precompute_linear_matrix = true
+
+[time]
+max_cfl = 0.4
+dt_method = "discrete"
+dt_max = 0.001953125
+tfinal = 0.5
+
+[restart]
+restart_from = "restart.initial.nc"
+reset_time = true
+
+[forcing]
+method = "helical_control"
+range_kmod = [0.5, 1.5]
+energy_injection_rate = 0.3
+injection_imbalance = 0.2
+
+[output.time]
+save_steps = 32
+
+[output.0d]
+save_steps = 32
+diags = [{name = "invariants", options = {invariants = ["energy", "helicity", "enstrophy"]}}]
+
+[output.1d]
+save_steps = 32
+diags = [{name = "invariants_1d", options = {invariants = ["energy", "helicity"]}}]
+
+[output.fluxes]
+save_steps = 32
+diags = [{name = "fluxes", options = {invariants = ["energy", "helicity"]}}]

@@ -1,0 +1,26 @@
+[setup]
+solver = "FourierSolver"
+system = "RRHDFourier"
+
+[dimensions]
+nx = 24
+ny = 24
+nz = 12
+
+[parameters]
+reynolds_number = 20.0
+
+[init]
+amplitude = 0.2
+
+[timestepping]
+method = "ssprk3e"
+
+[time]
+dt_method = "discrete"
+dt_max = 0.0078125
+tfinal = 0.5
+
+[output.0d]
+save_steps = 16
+diags = [{ name = "invariants", options = { invariants = ["energy", "helicity", "enstrophy"], save_components = true } }]
