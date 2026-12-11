@@ -250,6 +250,22 @@ __device__ void add_forcing_explicit(
 }
 #endif // FORCING_METHOD_HELICAL_CONTROL
 
+#ifdef FORCING_METHOD_BENAVIDES
+extern "C" {
+__device__ FLUCS_COMPLEX benavides_forcing_global[HALFSIZE];
+}
+
+__device__ void add_forcing_explicit(
+    const size_t index, const FLUCS_FLOAT current_dt, const double current_time,
+    const long long current_step,
+    const FLUCS_COMPLEX fields_forcing[NUMBER_OF_FIELDS],
+    FLUCS_COMPLEX explicit_terms[NUMBER_OF_FIELDS]
+) {
+    // The force is fixed in time and zero outside the forced annulus.
+    explicit_terms[0] -= benavides_forcing_global[index];
+}
+#endif // FORCING_METHOD_BENAVIDES
+
 ////////////////////////////////////////////////////////////////////////////////
 // Diagnostics
 ////////////////////////////////////////////////////////////////////////////////

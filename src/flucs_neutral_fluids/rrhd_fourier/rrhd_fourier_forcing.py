@@ -1,7 +1,9 @@
 from math import isfinite
 
+import numpy as np
 from flucs.input import InvalidFlucsInputFileError
 from flucs.solvers.fourier.fourier_system_forcing import FourierSystemForcing
+from flucs.utilities.cupy import cupy_get_device_array
 
 
 class RRHDFourierHelicalForcing(FourierSystemForcing):
@@ -60,3 +62,83 @@ class RRHDFourierHelicalForcing(FourierSystemForcing):
             "FORCING_EPSILON_MINUS",
             forcing_epsilon_minus / self.forced_mode_count,
         )
+
+
+class RRHDFourierBenavidesForcing(FourierSystemForcing):
+    """
+    Fixed streamfunction forcing for planar flow, following the simulation
+    setup in Benavides and Bustamante, "Triad phase dynamics determine
+    cascade direction in two-dimensional turbulence"
+    (https://arxiv.org/abs/2605.03049).
+
+    Give each mode in the forced annulus the same streamfunction forcing
+    amplitude and a random phase, with conjugate symmetry for a real force.
+    Normalise the force so that sqrt(<|grad_perp f_phi|^2>) equals the requested
+    RMS acceleration. Add f_phi directly to dphi/dt. The force stays fixed
+    in time and is regenerated from the same seed on restart. Its energy
+    injection rate depends on the evolving flow.
+
+    Parameters
+    ----------
+    rms_acceleration : float
+        RMS of the horizontal acceleration.
+    range_kmod : list[float]
+        Wavenumber bounds of the annulus inside the solved grid.
+        In planar flow, kmod = kperp, so we use setup_forcing_range_kmod() below
+    rand_seed : int
+        Seed for the fixed random phases.
+    """
+
+    explicit = True
+    linear = False
+
+    def setup_cuda_definitions(self) -> None:
+        # This forcing was defined for the one-field planar system.
+        if self.system.number_of_fields != 1:
+            raise InvalidFlucsInputFileError(
+                "benavides forcing requires nz = 1 and rossby_number = inf."
+            )
+
+        self.rms_acceleration = self.system.input["forcing.rms_acceleration"]
+        if not isfinite(self.rms_acceleration) or self.rms_acceleration < 0:
+            raise InvalidFlucsInputFileError(
+                "forcing.rms_acceleration must be finite and nonnegative."
+            )
+
+        self.rand_seed = self.system.input["forcing.rand_seed"]
+        if not isinstance(self.rand_seed, int) or self.rand_seed < 0:
+            raise InvalidFlucsInputFileError(
+                "forcing.rand_seed must be an unsigned integer."
+            )
+
+        self.setup_forcing_range_kmod()
+
+    def ready(self) -> None:
+        # Draw one phase per conjugate pair, taking kx > 0 on ky = 0.
+        _, kx, ky = self.system.get_broadcast_wavenumbers()
+        independent_modes = self.forcing_range_mask & ((ky > 0) | (kx > 0))
+
+        rng = np.random.default_rng(self.rand_seed)
+        phases = rng.uniform(-np.pi, np.pi, np.count_nonzero(independent_modes))
+
+        # Each independent mode contributes twice to <|grad_perp f_phi|^2>.
+        kperp2 = kx**2 + ky**2
+        norm = np.sqrt(2 * np.sum(kperp2[independent_modes]))
+
+        forcing = np.zeros(self.system.half_tuple, dtype=self.system.complex)
+        forcing[independent_modes] = (
+            self.rms_acceleration / norm * np.exp(1j * phases)
+        )
+
+        # Both members of the ky = 0 conjugate pairs are stored.
+        ikx = np.flatnonzero(independent_modes[0, :, 0])
+        forcing[0, -ikx, 0] = forcing[0, ikx, 0].conj()
+
+        # Upload the fixed Fourier coefficients to the forcing hook.
+        forcing_global = cupy_get_device_array(
+            module=self.system.cupy_module,
+            array_name="benavides_forcing_global",
+            shape=self.system.half_tuple,
+            dtype=self.system.complex,
+        )
+        forcing_global.set(forcing)

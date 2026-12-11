@@ -21,6 +21,9 @@ method = ""
 energy_injection_rate = 0.1
 injection_imbalance = 0.0  # Signed difference of branch powers divided by total
 
+# benavides uses range_kmod and rand_seed
+rms_acceleration = 10.6  # RMS horizontal acceleration
+
 [output.fluxes]
 save_steps = -1
 diags = []

@@ -18,7 +18,10 @@ from .rrhd_fourier_diagnostics import (
     InvariantsDiag1D,
     InvariantsFluxesDiag,
 )
-from .rrhd_fourier_forcing import RRHDFourierHelicalForcing
+from .rrhd_fourier_forcing import (
+    RRHDFourierBenavidesForcing,
+    RRHDFourierHelicalForcing,
+)
 
 
 class RRHDFourier(FourierSystem):
@@ -45,6 +48,7 @@ class RRHDFourier(FourierSystem):
     # Supported forcing
     system_forcing_methods: ClassVar[dict[str, type[FourierSystemForcing]]] = {
         "helical_control": RRHDFourierHelicalForcing,
+        "benavides": RRHDFourierBenavidesForcing,
     }
 
     def register_kernels(self) -> None:
