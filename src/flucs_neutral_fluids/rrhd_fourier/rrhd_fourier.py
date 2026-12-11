@@ -121,7 +121,6 @@ class RRHDFourier(FourierSystem):
 
         # A 2D run with no rotation resolves only phi
         if self.nz == 1 and self.inverse_rossby == 0.0:
-
             # Override these to avoid allocating the second field and its FFTs.
             self.number_of_fields = 1
             self.number_of_dft_derivatives = 2
@@ -268,15 +267,15 @@ class RRHDFourier(FourierSystem):
 
     def compute_linear_matrix_reference(self) -> np.ndarray:
         """
-        Compute the linear matrix 
+        Compute the linear matrix
 
         For k_perp > 0,  the two-field matrix is
 
             L = [   k_perp^2 / Re       i k_z      / (Ro k_perp^2) ]
                 [ i k_z      / Ro         k_perp^2 / Re            ]
 
-        The diagonal is perpendicular viscous damping. The off-diagonal terms 
-        couple phi and upar through rotation. The phi equation includes the 
+        The diagonal is perpendicular viscous damping. The off-diagonal terms
+        couple phi and upar through rotation. The phi equation includes the
         inverse perpendicular Laplacian.
 
         At k_perp = 0, the matrix is zero and the fields are held at zero.
@@ -295,7 +294,6 @@ class RRHDFourier(FourierSystem):
         matrix[0, 0] = self.inverse_reynolds * kperp2
 
         if self.number_of_fields == 2:
-
             # Also add perpendicular viscosity to upar component
             matrix[1, 1] = matrix[0, 0]
 
