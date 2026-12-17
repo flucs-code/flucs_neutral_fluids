@@ -1,0 +1,50 @@
+
+****************************************************************
+
+             ██████  ████
+            ███░░███░░███
+           ░███ ░░░  ░███  █████ ████  ██████   █████
+          ███████    ░███ ░░███ ░███  ███░░███ ███░░
+         ░░░███░     ░███  ░███ ░███ ░███ ░░░ ░░█████
+           ░███      ░███  ░███ ░███ ░███  ███ ░░░░███
+           █████     █████ ░░████████░░██████  ██████
+          ░░░░░     ░░░░░   ░░░░░░░░  ░░░░░░  ░░░░░░
+
+****************************************************************
+
+2026-12-11 14:33:23
+Version: 0.1.dev572+g879f8a28d
+
+System: RRHDFourier
+Solver: FourierSolver
+Precision: single
+Dealiasing method: two-thirds (rectangular, standard) 
+Effective solved grid: (nz, nx, ny) = (1, 683, 683)
+Timestepping method: Isherwood-Grant-Gottlieb eSSPRK+(3,3) (discrete)
+Restart file: /localdisk/tadkins/rrhd-benavides-tests.KotuS4/single_regression/restart.initial.nc
+cuFFT wrapper: flucs
+netCDF output group: 0
+Hyperdissipation: kperp
+Forcing method: benavides
+[RRHDFourierBenavidesForcing] Forcing applied on a total of 144 modes.
+[FourierSSPRK3ETimestepper] Linear matrices will be precomputed.
+/home/tadkins/source/flucs/src/flucs/solvers/fourier/timesteppers/ssprk3e.cuh(165): warning #177-D: variable "one_third_dt" was declared but never referenced
+      const FLUCS_FLOAT one_third_dt = one_over_three * dt;
+                        ^
+
+Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
+
+Initial condition reality error: 1.431e-06
+Total number of solved modes: 466489 / 1048576 (44.49%)
+Linear rates:          (growth, damping, frequency) = (-0.000e+00, 3.488e+02, 0.000e+00)
+Linear rates: dt_max * (growth, damping, frequency) = (-0.000e+00, 8.517e-02, 0.000e+00)
+Linear error:          (absolute, relative, eigval) = (1.465e-03, 1.628e-01, 2.384e-07)
+
+[RRHDFourier] WARNING: significant linear propagator errors, consider using a smaller dt_max.
+
+(0) NVIDIA GeForce RTX 4060: 0.516 / 7.602 GB (6.78%)
+
+Starting at time 0.000e+00, dt 2.441e-04
+Finished at time 5.000e-01, dt 2.441e-04
+flucs given in 1 second (2048 steps).
+

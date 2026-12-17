@@ -1,0 +1,48 @@
+[setup]
+solver = "FourierSolver"
+system = "RRHDFourier"
+
+[dimensions]
+nx = 1024
+ny = 1024
+nz = 1
+
+[parameters]
+reynolds_number = 666.6666666666666
+
+[timestepping]
+method = "ssprk3e"
+precompute_linear_matrix = true
+
+[time]
+max_cfl = 0.5
+dt_method = "discrete"
+dt_max = 0.000244140625
+tfinal = 0.5
+
+[restart]
+restart_from = "restart.initial.nc"
+reset_time = true
+
+[forcing]
+method = "benavides"
+range_kmod = [23.5, 24.5]
+
+[hyperdissipation]
+kperp = 0.1
+kperp_power = 0
+
+[output.time]
+save_steps = 256
+
+[output.0d]
+save_steps = 256
+diags = [{name = "invariants", options = {invariants = ["energy", "enstrophy"]}}]
+
+[output.1d]
+save_steps = 256
+diags = [{name = "invariants_1d", options = {invariants = ["energy", "enstrophy"]}}]
+
+[output.fluxes]
+save_steps = 256
+diags = [{name = "fluxes", options = {invariants = ["energy", "enstrophy"]}}]

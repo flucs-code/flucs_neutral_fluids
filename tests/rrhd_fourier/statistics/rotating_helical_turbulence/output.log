@@ -1,0 +1,41 @@
+
+****************************************************************
+
+             ██████  ████
+            ███░░███░░███
+           ░███ ░░░  ░███  █████ ████  ██████   █████
+          ███████    ░███ ░░███ ░███  ███░░███ ███░░
+         ░░░███░     ░███  ░███ ░███ ░███ ░░░ ░░█████
+           ░███      ░███  ░███ ░███ ░███  ███ ░░░░███
+           █████     █████ ░░████████░░██████  ██████
+          ░░░░░     ░░░░░   ░░░░░░░░  ░░░░░░  ░░░░░░
+
+****************************************************************
+
+2026-12-11 14:46:39
+Version: 0.1.dev572+g879f8a28d
+
+System: RRHDFourier
+Solver: FourierSolver
+Precision: single
+Dealiasing method: phase-shift (polyhedral, standard) 
+Effective solved grid: (nz, nx, ny) = (121, 121, 121)
+Timestepping method: Isherwood-Grant-Gottlieb eSSPRK+(3,3) (discrete)
+Restart file: /localdisk/tadkins/rrhd-rotating-tests.rtix9a/statistics/restart.initial.nc
+cuFFT wrapper: flucs
+netCDF output group: 0
+Hyperdissipation: kz   
+Forcing method: helical_control
+[RRHDFourierHelicalForcing] Forcing applied on a total of 32 modes.
+[FourierSSPRK3ETimestepper] Linear matrices will be precomputed.
+Initial condition reality error: 8.138e-07
+Total number of solved modes: 1164955 / 2097152 (55.55%)
+Linear rates:          (growth, damping, frequency) = (-0.000e+00, 2.474e+01, 4.500e+01)
+Linear rates: dt_max * (growth, damping, frequency) = (-0.000e+00, 7.248e-02, 1.318e-01)
+Linear error:          (absolute, relative, eigval) = (1.221e-04, 1.831e-03, 2.980e-07)
+(0) NVIDIA GeForce RTX 4060: 0.824 / 7.602 GB (10.84%)
+
+Starting at time 0.000e+00, dt 2.930e-03
+Finished at time 6.000e+01, dt 2.930e-03
+flucs given in 4 minutes, 25 seconds (20480 steps).
+
